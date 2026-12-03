@@ -123,6 +123,12 @@ export function buildConcreteModel(config) {
         const geo = zone.winders[k];
         elements.push({ index: w.index, kind: 'winder', groupIndex: w.groupIndex, k, zone: zones.length - 1, flight, frame, outline: geo.outline, edges: geo.edges, riseMm: w.riseMm, goingMm: zone.walkGoingsMm[k], walkGoingMm: zone.walkGoingsMm[k], widthMm: W, topZ: z, bottomZ, turn: w.turn, exitSide: null, overridden: !!w.overridden });
       });
+      // a 180° zone with the flights set apart: the gap between them (as a U landing's — its wall, sideWallsModel.js;
+      // user request 2026-12-03), on the zone's first winder: in the incoming frame from the inner line across the gap,
+      // up to the dusza line by the end wall; the return flight starts at the zone's end (`vReturn`)
+      if (zone.halfTurn && zone.gapMm > 0) {
+        elements[elements.length - run.length].gap = { side: sign > 0 ? 'right' : 'left', uFrom: sign > 0 ? uOut + W : uOut - W - zone.gapMm, widthMm: zone.gapMm, v0: v + zone.A - zone.depthMm, vReturn: v + zone.A - zone.B, flightIn: flight, flightOut: flight + 1, groupIndex: item.groupIndex };
+      }
       frame = zone.exitFrame;
       // (a 90° right turn walks on along r with its outer line on its left; a 180° right turn walks back with the far
       // wall on its left — the same side either way)

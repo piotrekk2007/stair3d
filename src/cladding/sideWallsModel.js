@@ -140,10 +140,17 @@ export function buildSideWalls(concrete, config) {
     const g = e.gap;
     const group = config.sequence?.[e.groupIndex];
     if (!g || !group?.gapWall) continue;
-    const runA = runs.find((r) => r.key.flight === g.flightIn && r.key.side === g.side);
-    const runC = runs.find((r) => r.key.flight === g.flightOut && r.key.side === g.side);
+    // (a side's every stretch — a 180° zone's dusza pieces and the steps are separate runs)
+    const sideOf = (flight) => {
+      const pieces = runs.filter((r) => r.key.flight === flight && r.key.side === g.side && !r.end).flatMap((r) => r.pieces).sort((a, b) => a.s0 - b.s0);
+      return pieces.length ? { pieces } : null;
+    };
+    const runA = sideOf(g.flightIn);
+    const runC = sideOf(g.flightOut);
     const reachC = runC ? Math.max(...runC.pieces.map((p) => p.s1)) : 0;
-    const vStart = Math.min(0, g.v0 - reachC);
+    // (where the return flight's s = 0 lies on the incoming one: a U landing's front line, a 180° zone's end)
+    const vR = g.vReturn ?? g.v0;
+    const vStart = Math.min(0, vR - reachC);
     let top;
     if (group.gapWallTop === 'nose' && (runA || runC)) {
       const h = group.gapWallAboveMm;
@@ -151,12 +158,12 @@ export function buildSideWalls(concrete, config) {
       const zC = runC ? topLine(runC.pieces, h) : () => null;
       const at = new Set([vStart, g.v0]);
       for (const p of runA?.pieces || []) at.add(p.s0), at.add(p.s1);
-      for (const p of runC?.pieces || []) at.add(g.v0 - p.s0), at.add(g.v0 - p.s1);
+      for (const p of runC?.pieces || []) at.add(vR - p.s0), at.add(vR - p.s1);
       top = [...at]
         .filter((v) => v >= vStart - 1e-6 && v <= g.v0 + 1e-6)
         .sort((a, b) => a - b)
         .map((v) => {
-          const zs = [zA(v), zC(g.v0 - v)].filter((z) => z !== null);
+          const zs = [zA(v), zC(vR - v)].filter((z) => z !== null);
           return { s: v, z: zs.length ? Math.max(...zs) : h };
         });
     } else {

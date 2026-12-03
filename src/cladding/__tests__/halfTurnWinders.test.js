@@ -106,3 +106,33 @@ test('the sides: the incoming wall the first flight\'s, the end wall its own end
   assert.ok(!b.diagnostics.some((d) => d.severity === 'ERROR'), b.diagnostics.filter((d) => d.severity === 'ERROR').map((d) => d.ruleId).join());
   assert.equal(b.cladding.treads.filter((t) => t.kind === 'winder').length, 5);
 });
+
+// user request 2026-12-03: the wall between the flights set apart, as a U landing's (sideWallsModel.js)
+test('the wall in the gap between the flights: the gap wide, from the flights\' start up to the dusza by the end wall', () => {
+  const zone = { gapMm: 200, depthMm: 1000, spaceAMm: 1400, spaceBMm: 1300, gapWall: true };
+  const c = stair(zone);
+  assert.equal(c.sequence[1].gapWall, true);
+  assert.equal(c.sequence[1].gapWallTop, 'slab');
+  const b = buildCladdingStair(c);
+  const w = b.sideWalls.find((x) => x.kind === 'wall-gap');
+  assert.ok(w, 'a wall in the gap');
+  assert.equal(w.thicknessMm, 200);
+  // its face on the incoming flight's inner line (x = 1000), up to the dusza line (4 × 270 + A − M = 1480), back to the
+  // flights' start (the return flight ends at 4 × 270 + A − B − 4 × 270 = 100, the incoming one starts at 0)
+  assert.ok(Math.abs(w.origin.x - 1000) < 1e-6);
+  const ss = w.polygon.map((p) => p.s);
+  assert.ok(Math.abs(Math.max(...ss) - 1480) < 1e-6, `top end ${Math.max(...ss)}`);
+  assert.ok(Math.abs(Math.min(...ss) - 0) < 1e-6, `bottom end ${Math.min(...ss)}`);
+  assert.ok(w.polygon.some((p) => Math.abs(p.z - b.concrete.exit.rawSlabTopZ) < 1e-6), 'up to the slab');
+  // both flights' dusza sides count as walled (no side nosing, skirting there)
+  assert.ok(b.gapWalls.some((g) => g.flight === 0 && g.side === 'right') && b.gapWalls.some((g) => g.flight === 1 && g.side === 'right'));
+  // over the noses: the higher flight's noses + the height (as a U landing's) — the return flight's top step + 300
+  const nb = buildCladdingStair(stair({ ...zone, gapWallTop: 'nose', gapWallAboveMm: 300 }));
+  const nose = nb.sideWalls.find((x) => x.kind === 'wall-gap');
+  const zs = nose.polygon.map((p) => p.z).filter((z) => z > 0);
+  const topTread = Math.max(...nb.cladding.treads.map((t) => t.topZ));
+  assert.ok(Math.abs(Math.max(...zs) - (topTread + 300)) < 1, `${Math.max(...zs)} vs ${topTread + 300}`);
+  assert.ok(Math.min(...zs) < nb.concrete.exit.rawSlabTopZ - 500, 'raked, low by the first steps');
+  // no gap → no wall
+  assert.ok(!buildCladdingStair(stair({ ...zone, gapMm: 0 })).sideWalls.some((x) => x.kind === 'wall-gap'));
+});

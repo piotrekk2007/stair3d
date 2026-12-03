@@ -201,8 +201,12 @@ only (as DREWEX).
   between the flights, 2 return side): `surroundingsModel.js edgeWallKey` gives segment 0 to the incoming flight, 2 to
   the return flight, an end-wall piece to the incoming flight's outer side — `sideRuns.js` collects those into the END
   run `<flight>-<side>-end` (as a U landing's back edge; one frame for the whole run), the dusza between the flights no
-  side. The plan draws the four corners (`zone.corners`). Not yet: a wall in the gap between the flights (as a U
-  landing's `gapWall`).
+  side. The plan draws the four corners (`zone.corners`).
+- The wall in the gap between the flights (user request 2026-12-03) as a U landing's: the group's `gapWall` /
+  `gapWallTop` (slab / nose) / `gapWallAboveMm`; the zone's first winder carries `gap {side, uFrom, widthMm, v0 = the
+  dusza line by the end wall, vReturn = the zone's end (where the return flight starts), flightIn, flightOut}` →
+  `sideWallsModel.js` (the wall from the flights' start up to v0; both flights' dusza sides walled — `withGapWalls`;
+  a side's every stretch counted — a zone's dusza pieces and the steps are separate runs).
 - Tests: `__tests__/halfTurnWinders.test.js`.
 
 ## Posts, the quote's categories, the balustrade's ends, the order's templates (user requests 2026-12-03)

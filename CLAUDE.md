@@ -606,7 +606,8 @@ plan; every element an outline with named edges, the cladding by `offsetEdges`; 
 `PL-LEGAL-C-01` / `CO-MFG-J-04` / `CLAD-WINDER-GOING`; unmeasured A / B give the straight going on the walkline); 180°
 zones too (turn `u-left` / `u-right`, user request 2026-12-03 — `concreteModel.js halfTurnZone`: + `depthMm` to the end
 wall and `gapMm` between the flights, the edges as positions along the wall / dusza from the zone start shown from the
-nearest corner, side pieces tagged with their segment → incoming flight / the end run / the return flight). Stage 3
+nearest corner, side pieces tagged with their segment → incoming flight / the end run / the return flight; the wall in the gap between
+the flights as a U landing's — `gapWall`, the zone's first winder's `gap` with `vReturn`). Stage 3
 part 1 built: walls per flight / side (no side nosing there), floor-board landing (OSB + boards + nosing), the
 antresola nosing, the slab with the opening the headroom needs (union of tread rectangles); linking floors both ways
 (`floorStair.js claddingAsFloor`, registered in `referenceStair.js registerReferenceBuilder` by `main.js`). Stage 4

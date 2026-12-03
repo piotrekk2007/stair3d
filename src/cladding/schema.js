@@ -421,7 +421,8 @@ export function sanitizeCladdingConfig(raw) {
         spaceAMm: nullableNum(g.spaceAMm, 300, 6000),
         spaceBMm: nullableNum(g.spaceBMm, 300, 6000),
         walklineOffsetMm: nullableNum(g.walklineOffsetMm, 50, 3000),
-        ...(half ? { depthMm: nullableNum(g.depthMm, 300, 5000), gapMm: num(g.gapMm, 0, 0, 3000) } : {}),
+        // (+ the wall in the gap between the flights, as a U landing's — user request 2026-12-03)
+        ...(half ? { depthMm: nullableNum(g.depthMm, 300, 5000), gapMm: num(g.gapMm, 0, 0, 3000), gapWall: g.gapWall === true, gapWallTop: g.gapWallTop === 'nose' ? 'nose' : 'slab', gapWallAboveMm: num(g.gapWallAboveMm, 900, 0, 3000) } : {}),
         edges,
       };
     })
