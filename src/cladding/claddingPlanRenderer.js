@@ -197,7 +197,7 @@ export function renderCladdingPlanSVG(built, { viewport, selectedIndex = null, s
   const zonesXML = (clientView ? [] : concrete.zones || [])
     .map((z, zi) => {
       const walkline = `<polyline points="${pts(z.walkline)}" fill="none" stroke="#c0392b" stroke-width="1" stroke-dasharray="4,4" pointer-events="none" ${HAIR}/>`;
-      const corners = [z.wallCorner, z.duszaCorner].map((c) => `<circle cx="${fmt(c.x)}" cy="${fmt(-c.y)}" r="${fmt(r * 0.45)}" fill="#555" pointer-events="none"/>`).join('');
+      const corners = (z.corners || [z.wallCorner, z.duszaCorner]).map((c) => `<circle cx="${fmt(c.x)}" cy="${fmt(-c.y)}" r="${fmt(r * 0.45)}" fill="#555" pointer-events="none"/>`).join('');
       // (a zone measured as finished treads: the handles at the treads' noses — the numbers mean those, the drag sets
       // them; the concrete edge drawn thin behind)
       const noses = built.winderNoses?.[z.groupIndex] || null;
@@ -290,6 +290,6 @@ export function claddingMeasureRefs(built) {
     add(s.handrail);
   }
   for (const w of built.balustrade?.wallRails || []) add(w.handrail);
-  for (const z of built.concrete.zones || []) add([z.wallCorner, z.duszaCorner]);
+  for (const z of built.concrete.zones || []) add(z.corners || [z.wallCorner, z.duszaCorner]);
   return out;
 }

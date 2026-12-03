@@ -36,7 +36,8 @@ export function buildSideRuns(concrete, config) {
   for (const e of els) {
     if (e.kind !== 'winder' || !e.frame || frames.has(e.flight + 1)) continue;
     const k = e.turn === 'left' ? -1 : 1;
-    const f = { x: e.frame.r.x * k, y: e.frame.r.y * k };
+    // (a 180° zone walks back: −f)
+    const f = e.turn === 'u-left' || e.turn === 'u-right' ? { x: -e.frame.f.x, y: -e.frame.f.y } : { x: e.frame.r.x * k, y: e.frame.r.y * k };
     frames.set(e.flight + 1, { o: e.frame.o, f, r: { x: f.y, y: -f.x } });
   }
   const finishedTop = (e) => e.topZ + finishThicknessMm(e, config);
@@ -57,17 +58,19 @@ export function buildSideRuns(concrete, config) {
       if (Math.abs(dot({ x: edge.b.x - edge.a.x, y: edge.b.y - edge.a.y }, flightFrame.f)) < 1) {
         // an edge square to its flight: a U landing's back edge — the end wall (user report 2026-11-06: no skirting
         // there). Its own run along it, walking from the incoming flight's side to the return flight's: r = the side's
-        // outward direction turned to the frame's convention (r = f turned clockwise), f from it
-        if (e.kind !== 'landing') continue;
+        // outward direction turned to the frame's convention (r = f turned clockwise), f from it — and a 180° winder
+        // zone's pieces along its end wall (user request 2026-12-03), into the same end run
+        if (e.kind !== 'landing' && !(e.kind === 'winder' && edge.segment === 1 && edge.line === 'outer')) continue;
         const len = Math.hypot(edge.b.x - edge.a.x, edge.b.y - edge.a.y);
         const out = { x: (edge.b.y - edge.a.y) / len, y: -(edge.b.x - edge.a.x) / len };
         const k = key.side === 'left' ? -1 : 1;
         const r = { x: out.x * k, y: out.y * k };
         const f = { x: -r.y, y: r.x };
         const o = dot({ x: edge.b.x - edge.a.x, y: edge.b.y - edge.a.y }, f) > 0 ? edge.a : edge.b;
-        frame = { o, f, r };
         id = `${key.flight}:${key.side}:end`;
         idBase = `${key.flight}-${key.side}-end`;
+        // (one frame for the whole run: a 180° zone's winders each bring a piece of the end wall)
+        frame = runs.get(id)?.frame ?? { o, f, r };
       }
       const sa = dot({ x: edge.a.x - frame.o.x, y: edge.a.y - frame.o.y }, frame.f);
       const sb = dot({ x: edge.b.x - frame.o.x, y: edge.b.y - frame.o.y }, frame.f);

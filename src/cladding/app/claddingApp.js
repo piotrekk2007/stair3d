@@ -189,8 +189,19 @@ export function mountCladdingApp(rootEl, host = {}) {
   // how a group was measured: the raw concrete or the finished elements (the concrete derived — buildCladdingStair.js
   // concreteFromFinished)
   const measuredSel = (g, i) => `<select data-i="${i}" data-f="measured" class="clad-measured" title="Wymiary betonu — albo gotowych stopni / podestów / zabiegów (beton wyliczony: głębokość bez noska, szerokość bez nosków bocznych, wysokość bez grubości drewna; przy zabiegach krawędzie = gdzie nosek gotowego stopnia dochodzi do ściany / duszy)"><option value="concrete" ${g.measured !== 'finished' ? 'selected' : ''}>beton</option><option value="finished" ${g.measured === 'finished' ? 'selected' : ''}>gotowe</option></select>`;
+  // a 180° zone's edge end: stored as the position along the wall / the dusza from the zone start, shown from the
+  // nearest corner — before the 1st (in), past the 1st (end: the end wall / the dusza between the flights), past the
+  // 2nd (out)
+  const HALF_SEGMENTS = {
+    outer: { in: 'ściana wejściowa (do 1. narożnika)', end: 'ściana czołowa (od 1. narożnika)', out: 'ściana powrotna (od 2. narożnika)' },
+    inner: { in: 'dusza wejściowa (do 1. narożnika)', end: 'między biegami (od 1. narożnika)', out: 'dusza powrotna (od 2. narożnika)' },
+  };
+  const halfCorners = (zone, end) => (end === 'outer' ? zone.outerCornersMm : zone.innerCornersMm);
+  const halfToSegment = (s, [c1, c2]) => (s <= c1 + 1e-6 ? { seg: 'in', mm: c1 - s } : s <= c2 + 1e-6 ? { seg: 'end', mm: s - c1 } : { seg: 'out', mm: s - c2 });
+  const halfFromSegment = (seg, mm, [c1, c2]) => (seg === 'in' ? c1 - mm : seg === 'end' ? c1 + mm : c2 + mm);
   function windersRow(g, i, tools) {
     const zone = state.built?.concrete.zones.find((z) => z.groupIndex === i);
+    if (zone?.halfTurn) return halfWindersRow(g, i, tools, zone);
     const turn = `<select data-i="${i}" data-f="turn">${Object.entries(WINDER_TURN_LABELS).map(([v, l]) => `<option value="${v}" ${v === g.turn ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     const head = `<div class="clad-row clad-winders"><span class="clad-kind">Zabiegi</span>${numIn(i, 'count', g.count, 'Ilość zabiegów')}<span>×</span>${numIn(i, 'riseMm', g.riseMm, 'Wysokość [mm]')}${turn}${measuredSel(g, i)}${tools}</div>`;
     const sizes = `<div class="clad-row clad-winders-sizes"><label title="Od początku zabiegu do narożnika ściany, wzdłuż ściany wejściowej">A ${numIn(i, 'spaceAMm', g.spaceAMm, 'A [mm]', r0(zone?.A))}</label><label title="Od narożnika ściany do końca zabiegu, wzdłuż ściany wyjściowej">B ${numIn(i, 'spaceBMm', g.spaceBMm, 'B [mm]', r0(zone?.B))}</label><label title="Linia biegu — odległość od duszy (równe stopnie na niej przy krawędziach wyliczanych)">linia biegu ${numIn(i, 'walklineOffsetMm', g.walklineOffsetMm, 'od duszy [mm]', r0(zone?.walklineOffsetMm))}</label></div>`;
@@ -207,6 +218,26 @@ export function mountCladdingApp(rootEl, host = {}) {
       return `<div class="clad-edge-row"><b>${k + 1}.</b>${cell('outer', 'ściana')}${cell('inner', 'dusza')}<button type="button" data-clear-edge="${i}:${k}" title="Wyczyść pomiar tej krawędzi">✕</button></div>`;
     }).join('');
     const edges = `<details class="clad-edges" data-group="${i}" ${openEdges.has(i) ? 'open' : ''}><summary>Krawędzie zabiegów z pomiaru (od narożnika ściany / duszy)</summary>${rows}<div class="clad-hint">Puste = wyliczone (równe stopnie na linii biegu, równe odcinki przy duszy). Uchwyty krawędzi można też przeciągać na planie.</div></details>`;
+    return `<div class="clad-group-winders">${head}${sizes}${edges}</div>`;
+  }
+  // the 180° zone (user request 2026-12-03): A / B to / from the wall corners, the depth to the end wall, the gap
+  function halfWindersRow(g, i, tools, zone) {
+    const turn = `<select data-i="${i}" data-f="turn">${Object.entries(WINDER_TURN_LABELS).map(([v, l]) => `<option value="${v}" ${v === g.turn ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    const head = `<div class="clad-row clad-winders"><span class="clad-kind">Zabiegi</span>${numIn(i, 'count', g.count, 'Ilość zabiegów')}<span>×</span>${numIn(i, 'riseMm', g.riseMm, 'Wysokość [mm]')}${turn}${measuredSel(g, i)}${tools}</div>`;
+    const sizes = `<div class="clad-row clad-winders-sizes"><label title="Od początku zabiegu do 1. narożnika ściany, wzdłuż ściany wejściowej">A ${numIn(i, 'spaceAMm', g.spaceAMm, 'A [mm]', r0(zone.A))}</label><label title="Od 2. narożnika ściany do końca zabiegu, wzdłuż ściany powrotnej">B ${numIn(i, 'spaceBMm', g.spaceBMm, 'B [mm]', r0(zone.B))}</label><label title="Od duszy do ściany czołowej (puste = szerokość biegu wejściowego)">głęb. ${numIn(i, 'depthMm', g.depthMm, 'Głębokość do ściany czołowej [mm]', r0(zone.depthMm))}</label><label title="Odstęp między biegami — od duszy biegu wejściowego do duszy powrotnego (0 = dusza w jednym punkcie)">rozsunięcie ${numIn(i, 'gapMm', g.gapMm, 'Rozsunięcie biegów [mm]')}</label><label title="Linia biegu — odległość od duszy (równe stopnie na niej przy krawędziach wyliczanych)">linia biegu ${numIn(i, 'walklineOffsetMm', g.walklineOffsetMm, 'od duszy [mm]', r0(zone.walklineOffsetMm))}</label></div>`;
+    const rows = Array.from({ length: g.count - 1 }, (_, k) => {
+      const own = g.edges?.[k] || {};
+      const auto = zone.edges[k + 1];
+      const cell = (end, label) => {
+        const v = own[`${end}Mm`];
+        const shown = halfToSegment(v ?? auto[`${end}Mm`], halfCorners(zone, end));
+        const segs = Object.entries(HALF_SEGMENTS[end]).filter(([seg]) => !(seg === 'end' && end === 'inner' && zone.gapMm <= 0));
+        const sel = `<select data-i="${i}" data-edge="${k}" data-end="${end}" data-part="side" title="Od którego narożnika">${segs.map(([seg, l]) => `<option value="${seg}" ${seg === shown.seg ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+        return `<span class="clad-edge-cell">${label} ${sel}<input type="number" data-i="${i}" data-edge="${k}" data-end="${end}" data-part="mm" value="${v === undefined ? '' : r0(shown.mm)}" placeholder="${r0(shown.mm)}" title="mm od narożnika (puste = wyliczone)" /></span>`;
+      };
+      return `<div class="clad-edge-row"><b>${k + 1}.</b>${cell('outer', 'ściana')}${cell('inner', 'dusza')}<button type="button" data-clear-edge="${i}:${k}" title="Wyczyść pomiar tej krawędzi">✕</button></div>`;
+    }).join('');
+    const edges = `<details class="clad-edges" data-group="${i}" ${openEdges.has(i) ? 'open' : ''}><summary>Krawędzie zabiegów z pomiaru (od narożników ściany / duszy)</summary>${rows}<div class="clad-hint">Zabieg 180°: ściana ma dwa narożniki (wejściowa → czołowa → powrotna), dusza też (przy rozsunięciu biegów). Puste = wyliczone (równe stopnie na linii biegu, równe odcinki przy duszy). Uchwyty krawędzi można też przeciągać na planie.</div></details>`;
     return `<div class="clad-group-winders">${head}${sizes}${edges}</div>`;
   }
   function renderSequence() {
@@ -241,11 +272,14 @@ export function mountCladdingApp(rootEl, host = {}) {
       const side = row.querySelector(`select[data-end="${end}"]`).value;
       const input = row.querySelector(`input[data-end="${end}"]`);
       const raw = input.value === '' ? (el.dataset.part === 'side' && input.placeholder !== '' ? input.placeholder : '') : input.value;
+      const zone = state.built?.concrete.zones.find((z) => z.groupIndex === i);
       change((c) => {
         const g = c.sequence[i];
         g.edges = Array.from({ length: g.count - 1 }, (_, j) => g.edges?.[j] ?? null);
         const own = { ...(g.edges[k] || {}) };
         if (raw === '') delete own[`${end}Mm`];
+        // (a 180° zone: from the chosen corner → the position along the line)
+        else if (zone?.halfTurn) own[`${end}Mm`] = Math.max(0, halfFromSegment(side, Math.abs(Number(raw)), halfCorners(zone, end)));
         else own[`${end}Mm`] = (side === 'in' ? -1 : 1) * Math.abs(Number(raw));
         g.edges[k] = Object.keys(own).length ? own : null;
       });
@@ -256,6 +290,8 @@ export function mountCladdingApp(rootEl, host = {}) {
     if (!f || !Number.isInteger(i)) return;
     change((c) => {
       const g = c.sequence[i];
+      // (a winder zone switched between 90° and 180°: its edges' numbers mean something else — measured again)
+      if (f === 'turn' && g.kind === 'winders' && /^u-/.test(g.turn || '') !== /^u-/.test(el.value)) g.edges = [];
       if (f === 'turn' || f === 'finish' || f === 'gapWallTop') g[f] = el.value;
       else if (f === 'measured') {
         if (el.value === 'finished') g.measured = 'finished';

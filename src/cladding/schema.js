@@ -3,7 +3,7 @@
 // model). Plain data only — every size is the MEASURED RAW CONCRETE unless the name says otherwise.
 
 export const SEQUENCE_KINDS = Object.freeze(['steps', 'landing', 'winders']);
-export const WINDER_TURN_LABELS = Object.freeze({ left: 'w lewo 90°', right: 'w prawo 90°' });
+export const WINDER_TURN_LABELS = Object.freeze({ left: 'w lewo 90°', right: 'w prawo 90°', 'u-left': 'zawrót w lewo 180°', 'u-right': 'zawrót w prawo 180°' });
 // a landing either continues the flight straight, turns it 90° (L) or back 180° (U, the return flight beside it)
 export const LANDING_TURNS = Object.freeze(['none', 'left', 'right', 'u-left', 'u-right']);
 export const LANDING_TURN_LABELS = Object.freeze({
@@ -390,16 +390,30 @@ export function sanitizeCladdingConfig(raw) {
       // (a U landing's flights set apart may have a wall between them: up to the slab or `gapWallAboveMm` over the higher
       // flight's noses — sideWallsModel.js)
       if (g.kind === 'landing') return { kind: 'landing', riseMm: num(g.riseMm, 180, 50, 300), depthMm: nullableNum(g.depthMm, 300, 5000), turn: LANDING_TURNS.includes(g.turn) ? g.turn : 'none', gapMm: num(g.gapMm, 0, 0, 3000), finish: g.finish === 'floorboard' ? 'floorboard' : 'wood', gapWall: g.gapWall === true, gapWallTop: g.gapWallTop === 'nose' ? 'nose' : 'slab', gapWallAboveMm: num(g.gapWallAboveMm, 900, 0, 3000) };
-      // a 90° winder zone (concreteModel.js winderZone): its sizes A / B along the walls (null = automatic), the edges
-      // between the winders as measured from the corners (null / a missing number = generated)
-      const count = Math.round(num(g.count, 3, 2, 8));
+      // a winder zone (concreteModel.js): 90° (winderZone — its sizes A / B along the walls, null = automatic; the edges
+      // between the winders measured from the corners) or 180° (turn 'u-left' / 'u-right', halfTurnZone — user request
+      // 2026-12-03: + the depth from the dusza to the end wall and the gap between the flights; the edges as positions
+      // along the wall / the dusza from the zone start); null / a missing number = generated
+      const half = g.turn === 'u-left' || g.turn === 'u-right';
+      const count = Math.round(num(g.count, 3, 2, half ? 12 : 8));
       const edges = Array.from({ length: count - 1 }, (_, k) => {
         const e = Array.isArray(g.edges) ? g.edges[k] : null;
-        const outerMm = nullableNum(e?.outerMm, -6000, 6000);
-        const innerMm = nullableNum(e?.innerMm, -6000, 6000);
+        const outerMm = nullableNum(e?.outerMm, half ? 0 : -6000, half ? 20000 : 6000);
+        const innerMm = nullableNum(e?.innerMm, half ? 0 : -6000, half ? 20000 : 6000);
         return outerMm === null && innerMm === null ? null : { ...(outerMm !== null ? { outerMm } : {}), ...(innerMm !== null ? { innerMm } : {}) };
       });
-      return { kind: 'winders', count, riseMm: num(g.riseMm, 180, 50, 300), turn: g.turn === 'left' ? 'left' : 'right', spaceAMm: nullableNum(g.spaceAMm, 300, 6000), spaceBMm: nullableNum(g.spaceBMm, 300, 6000), walklineOffsetMm: nullableNum(g.walklineOffsetMm, 50, 3000), edges };
+      const turn = Object.keys(WINDER_TURN_LABELS).includes(g.turn) ? g.turn : 'right';
+      return {
+        kind: 'winders',
+        count,
+        riseMm: num(g.riseMm, 180, 50, 300),
+        turn,
+        spaceAMm: nullableNum(g.spaceAMm, 300, 6000),
+        spaceBMm: nullableNum(g.spaceBMm, 300, 6000),
+        walklineOffsetMm: nullableNum(g.walklineOffsetMm, 50, 3000),
+        ...(half ? { depthMm: nullableNum(g.depthMm, 300, 5000), gapMm: num(g.gapMm, 0, 0, 3000) } : {}),
+        edges,
+      };
     })
     .map((x, k) => (rawGroups[k].measured === 'finished' ? { ...x, measured: 'finished' } : x));
   const stepOverrides = {};

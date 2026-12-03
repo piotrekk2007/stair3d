@@ -185,6 +185,26 @@ only (as DREWEX).
   walkline dashed, its corners as dots.
 - Tests: `__tests__/winders.test.js`.
 
+## 180° winder zone (user request 2026-12-03 — a U with 5 winders turning back)
+
+- The same group with turn `u-left` / `u-right` („zawrót w lewo / w prawo 180°”), count 2–12, + `depthMm` (M: from the
+  dusza to the END WALL, null = the incoming width) and `gapMm` (G: between the two flights' inner lines, 0 = the dusza
+  a point). `concreteModel.js halfTurnZone`, zone coordinates as the 90° zone: the wall runs up the incoming side to its
+  1st corner O1 = (0, A), across the end wall to O2 = (Wt, A) (Wt = W + G + Wn), down the return side to the zone end
+  (Wt, A − B); the dusza up x = W to C1 = (W, A − M), across to C2 = (W + G, A − M), down x = W + G. A ≥ M, B ≥ M;
+  unmeasured A / B so the walkline (two quarter arcs round C1 / C2, the straight between them) gives `count × going`
+  (`halfTurnSizes`). An edge's numbers = positions ALONG the wall / the dusza from the zone start (stored; the panel
+  shows and takes them from the nearest corner: „ściana wejściowa / czołowa / powrotna”, „dusza wejściowa / między
+  biegami / dusza powrotna”); generated ones as in a 90° zone (`hitPath` carries the dusza → walkline line to the wall).
+  The return flight walks back (−f) beside the incoming one, its outer line the zone's far wall (`exitFrame`).
+- Every side piece of a winder carries `line` (outer / inner) and `segment` (0 incoming side, 1 end wall / the dusza
+  between the flights, 2 return side): `surroundingsModel.js edgeWallKey` gives segment 0 to the incoming flight, 2 to
+  the return flight, an end-wall piece to the incoming flight's outer side — `sideRuns.js` collects those into the END
+  run `<flight>-<side>-end` (as a U landing's back edge; one frame for the whole run), the dusza between the flights no
+  side. The plan draws the four corners (`zone.corners`). Not yet: a wall in the gap between the flights (as a U
+  landing's `gapWall`).
+- Tests: `__tests__/halfTurnWinders.test.js`.
+
 ## Winder warnings (2026-11-04, user request)
 
 `claddingModel.js winderDiagnostics` — WARNINGs only (the concrete is already there): `PL-LEGAL-C-01` (WT § 69 ust. 5:

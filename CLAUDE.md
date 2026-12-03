@@ -603,7 +603,10 @@ edits only the hooks listed in the document. Stage 1 built: the sequence of meas
 plan, 3D, finished-heights table (WARNING `CLAD-RISE-UNEVEN`). Stage 2 built: 90° winder zones (`winderZone`: A / B
 along the walls, edges measured from the wall / dusza corner or generated with equal walkline goings, dragged on the
 plan; every element an outline with named edges, the cladding by `offsetEdges`; ERROR `CLAD-WINDER-ORDER`; WARNINGs
-`PL-LEGAL-C-01` / `CO-MFG-J-04` / `CLAD-WINDER-GOING`; unmeasured A / B give the straight going on the walkline). Stage 3
+`PL-LEGAL-C-01` / `CO-MFG-J-04` / `CLAD-WINDER-GOING`; unmeasured A / B give the straight going on the walkline); 180°
+zones too (turn `u-left` / `u-right`, user request 2026-12-03 — `concreteModel.js halfTurnZone`: + `depthMm` to the end
+wall and `gapMm` between the flights, the edges as positions along the wall / dusza from the zone start shown from the
+nearest corner, side pieces tagged with their segment → incoming flight / the end run / the return flight). Stage 3
 part 1 built: walls per flight / side (no side nosing there), floor-board landing (OSB + boards + nosing), the
 antresola nosing, the slab with the opening the headroom needs (union of tread rectangles); linking floors both ways
 (`floorStair.js claddingAsFloor`, registered in `referenceStair.js registerReferenceBuilder` by `main.js`). Stage 4

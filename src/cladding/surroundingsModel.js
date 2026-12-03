@@ -25,6 +25,14 @@ export function edgeWallKey(element, edge) {
   const f = element.flight;
   if (edge.role === 'left' || edge.role === 'right') {
     if (element.kind === 'step') return { flight: f, side: edge.role };
+    // a 180° winder zone's side pieces carry their segment (concreteModel.js halfTurnZone): the incoming side, the end
+    // wall (the incoming flight's outer side, its own end run — like a U landing's back edge; the dusza between the
+    // flights has no side) and the return side (the next flight's — the same role walking up it)
+    if (element.kind === 'winder' && Number.isInteger(edge.segment)) {
+      if (edge.segment === 0) return { flight: f, side: edge.role };
+      if (edge.segment === 2) return { flight: f + 1, side: edge.role };
+      return edge.line === 'outer' ? { flight: f, side: edge.role } : null;
+    }
     // a U landing's side on the return flight's line (user report 2026-11-06: a wall along the return flight stopped at
     // the landing — this side was the incoming flight's other side, its inner one by the gap): the return flight's
     // outer side (walking up it: the right one after a left U, the left one after a right U)
