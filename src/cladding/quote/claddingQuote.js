@@ -170,7 +170,16 @@ export function buildCladdingQuote(built, settings) {
     const sochaPosts = s.posts.filter((p) => p.style === 'socha');
     if (sochaPosts.length) lines.push({ id: `${s.id}-posts-socha`, group: 'Balustrada', name: `Słupy Socha — ${where}`, qty: sochaPosts.length, unit: 'szt.', dims: [...new Set(sochaPosts.map((p) => Math.round(p.size)))].map((z) => `${z} × ${z} mm`).join(', '), material: perUnit(priceOf(settings, 'railing-post-socha'), sochaPosts.length, 'szt.'), labour: labour('post', sochaPosts.length) });
     const plainPosts = s.posts.filter((p) => p.style !== 'socha');
-    if (plainPosts.length) lines.push({ id: `${s.id}-posts`, group: 'Balustrada', name: `Słupy ozdobne — ${where} (czapka: ${{ flat: 'płaska', pyramid: 'piramidka', ball: 'kula', round: 'zaoblona (toczona)', none: 'bez czapki' }[plainPosts[0]?.cap] || '—'}, frezy: ${plainPosts[0]?.grooves ?? 0})`, qty: plainPosts.length, unit: 'szt.', dims: [...new Set(plainPosts.map((p) => Math.round(p.size)))].map((z) => `${plainPosts.filter((p) => Math.round(p.size) === z).length} × ${z} × ${z} mm`).join(', '), material: postsMaterial(plainPosts, pricing), labour: labour('post', plainPosts.length) });
+    // (decorative posts — user request 2026-12-03: only when ticked, at their own price per piece typed for the job;
+    // else plain posts from the post table by their section)
+    if (plainPosts.length) {
+      const dims = [...new Set(plainPosts.map((p) => Math.round(p.size)))].map((z) => `${plainPosts.filter((p) => Math.round(p.size) === z).length} × ${z} × ${z} mm`).join(', ');
+      const deco = config.postDecorative === true;
+      const capName = { flat: 'płaska', pyramid: 'piramidka', ball: 'kula', round: 'zaoblona (toczona)', none: 'bez czapki' }[plainPosts[0]?.cap] || '—';
+      const name = deco ? `Słupy ozdobne — ${where} (czapka: ${capName}, frezy: ${plainPosts[0]?.grooves ?? 0})` : `Słupy — ${where}`;
+      const material = deco ? perUnit(config.postDecorativePriceNet, plainPosts.length, 'szt.') : postsMaterial(plainPosts, pricing);
+      lines.push({ id: `${s.id}-posts`, group: 'Balustrada', name, qty: plainPosts.length, unit: 'szt.', dims, material, labour: labour('post', plainPosts.length) });
+    }
   }
   // the wall handrail: the handrail per mb, the brackets per piece (the shared list), its fitting per mb
   for (const w of built.balustrade?.wallRails || []) {

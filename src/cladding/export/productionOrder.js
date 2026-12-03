@@ -78,10 +78,14 @@ export function buildProductionOrder(built, quoteSettings = {}) {
     const title = `${kindName(t)} ${edgeWords(prof, t.profile?.sizeMm)}${extras.length ? ` + ${extras.join(' + ')}` : ''}`;
     if (!byHead.has(title)) byHead.set(title, { title, items: [], drawing: { kind: 'tread', profile: prof, sizeMm: t.profile?.sizeMm, thicknessMm: t.thicknessMm, cuts: treadCuts(t, config) } });
     byHead.get(title).items.push({ dims: dims3(t.thicknessMm, t.depthMm, t.lengthMm), type: t.sideType, code: `ST-${pad(t.index + 1)}` });
-    // (winders and starter steps: their shape from the workshop's templates — user request 2026-11-05)
-    if (t.kind === 'winder' || t.starter) byHead.get(title).note = 'kształt wg szablonów';
+    // (winders and starter steps: their shape from the workshop's templates — user request 2026-11-05; the winders
+    // only when ticked — `orderWindersFromTemplates`, on by default, user request 2026-12-03)
+    if (t.starter || (t.kind === 'winder' && config.orderWindersFromTemplates !== false)) {
+      byHead.get(title).note = t.kind === 'winder' ? 'Stopnie zabiegowe wg szablonów' : 'kształt wg szablonów';
+      if (t.kind === 'winder') byHead.get(title).strong = true;
+    }
   }
-  for (const g of byHead.values()) groups.push({ title: g.title, ...(g.note ? { note: g.note } : {}), drawing: g.drawing, lines: grouped(g.items) });
+  for (const g of byHead.values()) groups.push({ title: g.title, ...(g.note ? { note: g.note } : {}), ...(g.strong ? { strong: true } : {}), drawing: g.drawing, lines: grouped(g.items) });
   // --- the landings
   const landings = cladding.treads.filter((x) => x.kind === 'landing' && !x.parts);
   if (landings.length) groups.push({ title: `Podesty ${edgeWords(landings[0].profile?.kind, landings[0].profile?.sizeMm)}`, lines: grouped(landings.map((t) => ({ dims: dims3(t.thicknessMm, t.depthMm, t.lengthMm), type: t.sideType, code: `PD-${pad(t.index + 1)}` }))) });
@@ -201,7 +205,7 @@ export function productionOrderHTML(order, { projectName = '', date = new Date()
       const draw = g.drawing ? (g.drawing.kind === 'trim' ? trimSVG(g.drawing) : treadSVG(g.drawing)) : '';
       // (a box per line to tick off when it is made — user request 2026-11-05)
       const lines = g.lines.map((l) => `<div class="l"><span class="box"></span><b>${esc(l.dims)}</b>${l.type ? ` - <b>${esc(l.type)}</b>` : ''} - <b>${l.unit === 'mb' ? `${String(l.qty).replace('.', ',')} mb` : `${l.qty} szt.`}</b>${l.note ? ` <span class="nt">(${esc(l.note)})</span>` : ''}${l.codes.length ? `<div class="c">${esc(l.codes.join(', '))}</div>` : ''}</div>`).join('');
-      return `<section><h2>${esc(g.title)}</h2>${g.note ? `<div class="gn">${esc(g.note)}</div>` : ''}${draw}${lines}</section>`;
+      return `<section><h2>${esc(g.title)}</h2>${g.note ? `<div class="gn${g.strong ? ' strong' : ''}">${esc(g.note)}</div>` : ''}${draw}${lines}</section>`;
     })
     .join('');
   // (two columns, compact — the whole order on one or two A4 pages; the sizes still the largest type)
@@ -210,7 +214,7 @@ export function productionOrderHTML(order, { projectName = '', date = new Date()
   h1 { font-size: 18pt; margin: 0 0 1mm; } .meta { font-size: 10.5pt; margin-bottom: 3mm; }
   .cols { column-count: 2; column-gap: 7mm; }
   section { break-inside: avoid; border-top: 1.5px solid #000; padding: 1.5mm 0 2mm; }
-  h2 { font-size: 13pt; margin: 0 0 1mm; } .gn { font-size: 10pt; margin-bottom: 1mm; }
+  h2 { font-size: 13pt; margin: 0 0 1mm; } .gn { font-size: 10pt; margin-bottom: 1mm; } .gn.strong { font-size: 14pt; font-weight: 700; border: 1.6px solid #000; padding: 0.6mm 2mm; display: inline-block; }
   .l { font-size: 15pt; margin: 1mm 0 1mm 2mm; line-height: 1.15; padding-left: 8mm; text-indent: -8mm; }
   .box { display: inline-block; width: 5mm; height: 5mm; border: 1.6px solid #000; margin-right: 3mm; vertical-align: -0.6mm; text-indent: 0; } .nt { font-size: 10pt; font-weight: normal; } .c { font-size: 7.5pt; color: #555; margin-left: 1mm; line-height: 1.1; }
   svg.draw { display: block; margin: 1mm 0 1.5mm 2mm; font-size: 12px; font-family: Arial, sans-serif; }

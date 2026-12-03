@@ -110,6 +110,10 @@
 .clad-tabs button.active { background: #1f6feb; color: #fff; }
 .clad-pane[hidden] { display: none; }
 .clad-group-row td { background: #f2efe9; font-weight: 600; text-align: left !important; }
+.clad-group-toggle { cursor: pointer; user-select: none; }
+.clad-group-toggle:hover td { background: #e9e3d8; }
+.clad-group-toggle td:not(:first-child) { text-align: right !important; }
+.clad-group-toggle small { font-weight: 400; color: #6b6b6b; }
 .clad-dims { color: #6b7280; font-size: 11px; }
 .clad-unpriced { color: #b45309; cursor: help; }
 .clad-totals { margin-top: 6px; }

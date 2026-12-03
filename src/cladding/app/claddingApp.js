@@ -455,8 +455,20 @@ export function mountCladdingApp(rootEl, host = {}) {
   live(rail.add(proxy, 'postSizeMm', 40, 250, 1).name('Słup: przekrój [mm]'));
   live(rail.add(proxy, 'postAboveHandrailMm', 0, 500, 5).name('Słup: ponad poręcz [mm]'));
   live(rail.add(proxy, 'postCap', Object.fromEntries(Object.entries(POST_CAP_LABELS).map(([k, l]) => [l, k]))).name('Słup: czapka'));
+  // decorative posts at their own price (user request 2026-12-03): the price field shows when ticked; plain posts are
+  // priced from the post table by their section
+  const decoTick = rail.add(proxy, 'postDecorative').name('Słupy ozdobne (cena indywidualna)');
+  const decoPrice = live(rail.add(proxy, 'postDecorativePriceNet').name('— cena słupa ozdobnego [zł/szt. netto]'));
+  const syncDecoPrice = () => decoPrice.show(state.config.postDecorative === true);
+  live(decoTick).onChange(() => {
+    change(() => {}, { record: false });
+    syncDecoPrice();
+  });
+  syncDecoPrice();
   // the handrail running into the flight's end post, mitred (user request 2026-11-23); per post in its editor
   live(rail.add(proxy, 'orderPostMarginMm', 0, 500, 10).name('Słup w zamówieniu: zapas na docięcie [mm]'));
+  // the production order: the winders cut from the templates (user request 2026-12-03 — usually so, on by default)
+  live(gui.add(proxy, 'orderWindersFromTemplates').name('Zamówienie: stopnie zabiegowe wg szablonów'));
   // the balustrade's type (user request 2026-11-24, as the self-supporting one): Socha = its posts and its stepped
   // handrail 60 × 70 (set on choosing it); a post's own type in its editor („▮ Słupy”)
   rail
@@ -559,15 +571,26 @@ export function mountCladdingApp(rootEl, host = {}) {
       renderQuote();
     })
   );
+  // the quote's categories fold to their heads — folded by default (user request 2026-12-03, as the self-supporting
+  // takeoff); the open ones remembered for this session
+  const openQuoteGroups = new Set();
   function renderQuote() {
     if (state.pane !== 'quote' || !state.built) return;
     const q = buildCladdingQuote(state.built, state.quote);
     const cell = (part) => (!part ? '' : `<span class="${part.value === null ? 'clad-unpriced' : ''}" title="${escapeHtml(part.note || '')}">${money(part.value)}</span>`);
-    let group = null;
-    const rows = q.lines
-      .map((l) => {
-        const head = l.group !== group ? `<tr class="clad-group-row"><td colspan="5">${escapeHtml((group = l.group))}</td></tr>` : '';
-        return `${head}<tr><td>${escapeHtml(l.name)}<div class="clad-dims">${escapeHtml(l.dims)}</div></td><td>${l.qty} ${escapeHtml(l.unit)}</td><td>${cell(l.material)}</td><td>${cell(l.labour)}</td><td><b>${money(l.total)}</b></td></tr>`;
+    const groups = [];
+    for (const l of q.lines) {
+      if (groups.at(-1)?.name !== l.group) groups.push({ name: l.group, lines: [] });
+      groups.at(-1).lines.push(l);
+    }
+    const sum = (ls, f) => ls.reduce((n, l) => n + (f(l) || 0), 0);
+    const rows = groups
+      .map((g) => {
+        const open = openQuoteGroups.has(g.name);
+        const unpriced = g.lines.some((l) => l.material?.value === null || l.labour?.value === null);
+        const head = `<tr class="clad-group-row clad-group-toggle${open ? ' open' : ''}" data-qgroup="${escapeHtml(g.name)}" title="Kliknij, żeby ${open ? 'zwinąć' : 'rozwinąć'}"><td>${open ? '▾' : '▸'} ${escapeHtml(g.name)} <small>(${g.lines.length} poz.)${unpriced ? ' <span class="clad-unpriced">— są pozycje bez ceny</span>' : ''}</small></td><td></td><td>${money(sum(g.lines, (l) => l.material?.value))}</td><td>${money(sum(g.lines, (l) => l.labour?.value))}</td><td><b>${money(sum(g.lines, (l) => l.total))}</b></td></tr>`;
+        const body = open ? g.lines.map((l) => `<tr><td>${escapeHtml(l.name)}<div class="clad-dims">${escapeHtml(l.dims)}</div></td><td>${l.qty} ${escapeHtml(l.unit)}</td><td>${cell(l.material)}</td><td>${cell(l.labour)}</td><td><b>${money(l.total)}</b></td></tr>`).join('') : '';
+        return head + body;
       })
       .join('');
     const t = q.totals;
@@ -582,6 +605,14 @@ export function mountCladdingApp(rootEl, host = {}) {
       ${q.unpriced ? `<div class="clad-finding warning">${q.unpriced} pozycji bez ceny (—) — uzupełnij stawki w cenniku poniżej (najedź na „—”, żeby zobaczyć, czego brakuje).</div>` : ''}`;
     renderRates();
   }
+  $('.clad-quote').addEventListener('click', (ev) => {
+    const row = ev.target.closest?.('[data-qgroup]');
+    if (!row) return;
+    const g = row.dataset.qgroup;
+    if (openQuoteGroups.has(g)) openQuoteGroups.delete(g);
+    else openQuoteGroups.add(g);
+    renderQuote();
+  });
   function renderRates() {
     const s = state.quote;
     const bp = s.boardPricing || createDefaultBoardPricing();
@@ -1674,6 +1705,19 @@ export function mountCladdingApp(rootEl, host = {}) {
     return false;
   }
   planEl.addEventListener('contextmenu', (ev) => {
+    // a balustrade's end back where it was laid out
+    const trimHit = planMode === 'posts' ? ev.target.closest?.('.clad-rail-trim') : null;
+    if (trimHit) {
+      ev.preventDefault();
+      change((c) => {
+        const all = { ...(c.railingEndEdits || {}) };
+        const e = { ...(all[trimHit.dataset.section] || {}) };
+        delete e[trimHit.dataset.end === 'start' ? 'fromMm' : 'toMm'];
+        all[trimHit.dataset.section] = e;
+        c.railingEndEdits = all;
+      });
+      return;
+    }
     const postHit = planMode === 'posts' ? ev.target.closest?.('.clad-post') : null;
     if (postHit) {
       ev.preventDefault();
@@ -1735,7 +1779,9 @@ export function mountCladdingApp(rootEl, host = {}) {
     const vertex = planMode === 'opening' ? ev.target.closest?.('.clad-opening-vertex') : null;
     const wallEnd = planMode === 'walls' ? ev.target.closest?.('.clad-wall-end') : null;
     const railEnd = planMode === 'posts' ? ev.target.closest?.('.clad-wall-rail-end') : null;
+    const railTrim = planMode === 'posts' ? ev.target.closest?.('.clad-rail-trim') : null;
     drag = {
+      railTrim: railTrim ? { id: railTrim.dataset.section, end: railTrim.dataset.end } : null,
       wallRail: railEnd ? { runId: railEnd.dataset.run, end: railEnd.dataset.end } : null, x: ev.clientX, y: ev.clientY, moved: false, target: ev.target, at: planAt(ev), vertex: vertex ? Number(vertex.dataset.vertex) : null, wallEnd: wallEnd ? { k: Number(wallEnd.dataset.wallEnd.split(':')[0]), end: wallEnd.dataset.wallEnd.split(':')[1] } : null, handle: handle ? { zone: Number(handle.dataset.zone), edge: Number(handle.dataset.edge), end: handle.dataset.end } : null };
     planEl.setPointerCapture(ev.pointerId);
   });
@@ -1754,6 +1800,28 @@ export function mountCladdingApp(rootEl, host = {}) {
         (c) => {
           const o = manualOpening(c);
           o[drag.vertex] = { x: Math.round(p.x / 10) * 10, y: Math.round(p.y / 10) * 10 };
+        },
+        { record: false }
+      );
+      return;
+    }
+    if (drag.railTrim) {
+      // a balustrade's end dragged along its line (user request 2026-12-03): snapped to the steps' edges / the antresola's
+      // corners within 12 px, else 10 mm; the edit = shorter (+) / longer (−) than as laid out
+      const sec = (state.built.balustrade?.sections || []).find((x) => x.id === drag.railTrim.id);
+      if (!sec?.axis) return;
+      let s = sNearest({ path: sec.axis }, planAt(ev)).s;
+      const near = (sec.snaps || []).reduce((best, e) => (Math.abs(e - s) < Math.abs(best - s) ? e : best), Infinity);
+      s = Math.abs(near - s) <= 12 * mmPerPx() ? near : Math.round(s / 10) * 10;
+      drag.moved = true;
+      change(
+        (c) => {
+          const all = { ...(c.railingEndEdits || {}) };
+          const e = { ...(all[sec.id] || {}) };
+          if (drag.railTrim.end === 'start') e.fromMm = Math.round(s - sec.base.s0);
+          else e.toMm = Math.round(sec.base.s1 - s);
+          all[sec.id] = e;
+          c.railingEndEdits = all;
         },
         { record: false }
       );
@@ -1829,7 +1897,7 @@ export function mountCladdingApp(rootEl, host = {}) {
     renderPlan();
   });
   planEl.addEventListener('pointerup', () => {
-    if ((drag?.handle || drag?.wallEnd || drag?.wallRail || (drag?.vertex !== null && drag?.vertex !== undefined)) && drag.moved) {
+    if ((drag?.handle || drag?.wallEnd || drag?.wallRail || drag?.railTrim || (drag?.vertex !== null && drag?.vertex !== undefined)) && drag.moved) {
       commitHistory();
       renderSequence();
     } else if (drag && !drag.moved) {
@@ -2087,6 +2155,7 @@ export function mountCladdingApp(rootEl, host = {}) {
   function refreshAll() {
     renderSequence();
     gui.controllersRecursive().forEach((c) => c.updateDisplay());
+    syncDecoPrice();
     rebuild();
   }
 

@@ -378,12 +378,26 @@ export function metalBaluster(b, dir, loop, config) {
 const LOOP_MIN_STRAIGHT_MM = 60;
 const LOOP_ARC_POINTS = 10;
 
+// what the plan needs to drag a section's ends: their points, the line as far as they may go (`axis`, with its corners),
+// the ends as laid out, the step edges to snap to
+function endsOf(line) {
+  if (line.closed || !line.limits) return {};
+  const { lo, hi } = line.limits;
+  const axisS = [lo, ...(line.cornersAll || []).filter((s) => s > lo && s < hi), hi];
+  return {
+    ends: { start: line.at(line.s0), end: line.at(line.s1) },
+    axis: axisS.map((s) => ({ s, ...line.at(s) })),
+    base: line.base,
+    snaps: line.snaps || [],
+  };
+}
+
 function section(line, config, ceiling) {
   // a harp: only its rods (no posts, no handrail — user decision 2026-11-18)
   if (isHarp(config)) {
     const harp = harpOf(line, config, ceiling);
     const ss = [line.s0, ...(line.corners || []).filter((s) => s > line.s0 && s < line.s1), line.s1];
-    return { id: line.id, kind: line.kind, key: line.key, infill: 'harp', s0: line.s0, s1: line.s1, path: ss.map((s) => ({ s, ...line.at(s) })), handrail: [], plumb: { start: false, end: false }, posts: [], removedPosts: [], balusters: [], metalBalusters: [], panes: [], fixings: 0, treadCount: line.treads.length, lengthMm: 0, harp };
+    return { id: line.id, kind: line.kind, key: line.key, infill: 'harp', s0: line.s0, s1: line.s1, path: ss.map((s) => ({ s, ...line.at(s) })), handrail: [], plumb: { start: false, end: false }, posts: [], removedPosts: [], balusters: [], metalBalusters: [], panes: [], fixings: 0, treadCount: line.treads.length, lengthMm: 0, harp, ...endsOf(line) };
   }
   const edits = config.railingPostEdits?.[line.id] || {};
   const removed = new Set(edits.removed || []);
@@ -584,6 +598,7 @@ function section(line, config, ceiling) {
     s1: line.s1,
     // the plan line for the editor (posts added / removed by s along it)
     path: ss.map((s) => ({ s, ...line.at(s) })),
+    ...endsOf(line),
     handrail,
     // the handrail's ends at a post: cut plumb (flush with the post's face)
     plumb: { start: !mitreStart && h0 > line.s0 + 1e-6, end: !mitreEndPost && h1 < line.s1 - 1e-6 },
@@ -663,6 +678,44 @@ function wallRail(run, config) {
   return { id, runId: run.id, label: wallRunLabel(run), kind: 'wall', key: run.key, handrail, brackets, lengthMm, treadCount, outward: runOutward(run), s0, s1, runS0, runS1, fromMm: from, toMm: to, heightMm: edit.heightMm, return: edit.return, ends: { start: runPoint(run, s0, off), end: runPoint(run, s1, off) } };
 }
 
+// --- the handrail cut back / lengthened at its ends ---------------------------------------------------------------
+//
+// User request 2026-12-03 (as the self-supporting module's moved ends): on the plan („▮ Słupy”) a section's end is
+// dragged along its line — `railingEndEdits[section id] = {fromMm, toMm}`: how much shorter at its start / end (mm; a
+// negative number = longer), within the whole flight side (onto the steps before / past its range, on to the exit) or
+// the antresola's line (a closed loop has no ends). The end post moves with the end.
+export const RAILING_MIN_SECTION_MM = 200;
+const clampS = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+/** A section's own end edits, numbers (0 = as laid out). */
+export function railingEndEditOf(config, id) {
+  const e = config.railingEndEdits?.[id] || {};
+  return { fromMm: Number(e.fromMm) || 0, toMm: Number(e.toMm) || 0 };
+}
+// the line's window [s0, s1] with what lies outside it dropped (the treads, the landings' flats and the corners only
+// inside it); `limits` = how far the ends may go, `base` = the ends as laid out (what the edits count from)
+function trimmedLine(line, s0, s1, base, limits) {
+  return {
+    ...line,
+    s0,
+    s1,
+    base,
+    limits,
+    cornersAll: line.corners || [],
+    corners: (line.corners || []).filter((s) => s > s0 + 1e-6 && s < s1 - 1e-6),
+    treads: (line.treads || []).filter((p) => p.s1 > s0 + 1 && p.s0 < s1 - 1),
+    flats: (line.flats || []).map((f) => ({ ...f, s0: Math.max(f.s0, s0), s1: Math.min(f.s1, s1) })).filter((f) => f.s1 - f.s0 > 1),
+  };
+}
+function endWindow(base, edit, limits) {
+  let s0 = clampS(base.s0 + edit.fromMm, limits.lo, limits.hi);
+  let s1 = clampS(base.s1 - edit.toMm, limits.lo, limits.hi);
+  if (s1 - s0 < RAILING_MIN_SECTION_MM) {
+    if (edit.toMm !== 0) s1 = Math.min(limits.hi, s0 + RAILING_MIN_SECTION_MM);
+    else s0 = Math.max(limits.lo, s1 - RAILING_MIN_SECTION_MM);
+  }
+  return { s0, s1 };
+}
+
 /** @returns {{sections: object[], wallRails: object[], diagnostics: object[]}} */
 export function buildBalustrade(built, config) {
   const lines = [];
@@ -705,15 +758,32 @@ export function buildBalustrade(built, config) {
       if (!pieces.length) return;
       // the last flight's side reaching the exit: optionally on past it, its last post on the floor above (user request
       // 2026-11-18 — as built in reality, the newel on the antresola nosing)
-      const atExit = pieces[pieces.length - 1].element === built.concrete.elements.at(-1) && !pieces[pieces.length - 1].flat;
-      const onFloor = atExit && config.railingEndOnFloorSides?.[run.key.flight]?.[run.key.side] ? { postMm: endPostOnFloorMm(config), floorZ: built.concrete.exit.rawSlabTopZ + config.floorFinishTopMm, slabZ: built.concrete.exit.rawSlabTopZ } : null;
-      const line = stairLine(pieces.length === run.pieces.length ? run : { ...run, pieces }, cfg, onFloor);
-      lines.push({ ...line, id: k === 0 ? line.id : `${line.id}-r${k + 1}`, cfg });
+      const lastOf = (ps) => ps[ps.length - 1].element === built.concrete.elements.at(-1) && !ps[ps.length - 1].flat;
+      const floorOf = (ps) => (lastOf(ps) && config.railingEndOnFloorSides?.[run.key.flight]?.[run.key.side] ? { postMm: endPostOnFloorMm(config), floorZ: built.concrete.exit.rawSlabTopZ + config.floorFinishTopMm, slabZ: built.concrete.exit.rawSlabTopZ } : null);
+      const lineOf = (ps) => stairLine(ps.length === run.pieces.length ? run : { ...run, pieces: ps }, cfg, floorOf(ps));
+      const laid = lineOf(pieces);
+      const id = k === 0 ? laid.id : `${laid.id}-r${k + 1}`;
+      // (the ends dragged on the plan: within the whole side — the line rebuilt over the pieces it then covers)
+      const all = lineOf(run.pieces);
+      const limits = { lo: all.s0, hi: all.s1 };
+      const base = { s0: laid.s0, s1: laid.s1 };
+      const edit = railingEndEditOf(config, id);
+      const win = endWindow(base, edit, limits);
+      const covers = run.pieces.filter((p) => p.s1 > win.s0 + 1e-6 && p.s0 < win.s1 - 1e-6);
+      const line = win.s0 < base.s0 - 1e-6 || win.s1 > base.s1 + 1e-6 ? lineOf(covers.length ? covers : pieces) : laid;
+      lines.push({ ...trimmedLine(line, win.s0, win.s1, base, limits), id, cfg, snaps: run.pieces.flatMap((p) => [p.s0, p.s1]) });
     });
   }
   if (config.railingAntresola) {
     const cfg = withInfill(railingInfillOf(config, 'antresola'));
-    lines.push(...antresolaLines(built, cfg).map((l) => ({ ...l, cfg })));
+    lines.push(
+      ...antresolaLines(built, cfg).map((l) => {
+        if (l.closed) return { ...l, cfg };
+        const base = { s0: l.s0, s1: l.s1 };
+        const win = endWindow(base, railingEndEditOf(config, l.id), { lo: l.s0, hi: l.s1 });
+        return { ...trimmedLine(l, win.s0, win.s1, base, { lo: l.s0, hi: l.s1 }), cfg, snaps: [0, ...l.corners, l.s1] };
+      })
+    );
   }
   // the ceilings a harp reaches: the slab's soffit, in its opening the upper floor's ceiling
   const rawTop = built.concrete.exit.rawSlabTopZ;

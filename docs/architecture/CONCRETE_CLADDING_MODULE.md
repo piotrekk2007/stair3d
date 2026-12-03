@@ -205,6 +205,25 @@ only (as DREWEX).
   landing's `gapWall`).
 - Tests: `__tests__/halfTurnWinders.test.js`.
 
+## Posts, the quote's categories, the balustrade's ends, the order's templates (user requests 2026-12-03)
+
+- Posts: plain by default — „Słupy — …”, priced from the post table by their section (`postsMaterial`). „Słupy ozdobne
+  (cena indywidualna)” (`postDecorative`) shows the field `postDecorativePriceNet` (zł / piece, typed for the job): the
+  line „Słupy ozdobne — … (czapka, frezy)” at that price, unpriced (flagged) while 0. The labour „Montaż słupa”; the
+  cut list names them the same way. Socha posts as before.
+- Kosztorys: the categories fold to a head row (▸ name, n poz., the material / labour / total sums, a note when some
+  line has no price) — folded by default, a click opens / closes (session only).
+- A balustrade's ends dragged on the plan („▮ Słupy”, user request — as the self-supporting module's moved ends):
+  `railingEndEdits[section id] = {fromMm, toMm}` — shorter (+) / longer (−) at its start / end, within the whole
+  flight side (a range's section reaches onto the steps before / past it — the line rebuilt over the pieces it then
+  covers) or the antresola's open line (`balustradeModel.js trimmedLine` / `endWindow`, at least
+  `RAILING_MIN_SECTION_MM` 200); the end posts with the ends. A section carries `ends`, `axis` (the line as far as the
+  ends may go), `base` (as laid out) and `snaps` (the steps' edges / the antresola's corners, 12 px); handles
+  `.clad-rail-trim` (orange = edited), a right-click = back as laid out.
+- The production order: „Zamówienie: stopnie zabiegowe wg szablonów” (`orderWindersFromTemplates`, on by default) —
+  the winders' group says so in bold and framed; off = no note (starter steps keep „kształt wg szablonów”).
+- Tests: `__tests__/railingEndsDecorative.test.js`.
+
 ## Winder warnings (2026-11-04, user request)
 
 `claddingModel.js winderDiagnostics` — WARNINGs only (the concrete is already there): `PL-LEGAL-C-01` (WT § 69 ust. 5:

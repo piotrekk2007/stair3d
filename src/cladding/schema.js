@@ -179,6 +179,9 @@ export function createDefaultCladdingConfig() {
     // the handrail running into a flight's end post, mitred (user request 2026-11-23): 'none' | 'start' (the first post)
     // | 'both' (first and last) — the default; a post's own `mitre` (railingPostOverrides) over it
     postHandrailJoint: 'none',
+    // a section's ends dragged on the plan (user request 2026-12-03): {[section id]: {fromMm?, toMm?}} — shorter (+) /
+    // longer (−) at its start / end (balustradeModel.js railingEndEditOf)
+    railingEndEdits: {},
     railingAntresolaEdges: {},
     // the ceiling opening drawn by hand (plan points) — null = the one the headroom needs (surroundingsModel.js)
     openingManual: null,
@@ -200,6 +203,10 @@ export function createDefaultCladdingConfig() {
     postCap: 'pyramid', // 'flat' | 'pyramid' | 'ball' | 'round' (a turned, rounded top) | 'none' (the shaft square to its top)
     postCapHeightMm: 60,
     postGrooves: 2, // milled rings round the post under its cap
+    // decorative posts priced on their own (user request 2026-12-03: „plain 70 × 70 posts were counted as decorative” —
+    // ticked: „Słupy ozdobne”, one price per piece typed for the job; else the plain posts from the post table)
+    postDecorative: false,
+    postDecorativePriceNet: 0,
     // the balustrade's type (user request 2026-11-24, as the self-supporting one — geometry/sochaStyle.js): 'standard'
     // | 'socha' (posts with a plinth, flutes and a stepped cap, the stepped handrail 60 × 70); a post's own type
     // railingPostOverrides[id].style
@@ -211,6 +218,9 @@ export function createDefaultCladdingConfig() {
     // the production order / cut list: a post ordered this much longer — fitted to the handrail and cut to length by
     // the installer (user decision 2026-11-23; ASSUMPTION 100 mm)
     orderPostMarginMm: 100,
+    // the order: the winders cut from the workshop's templates — a line on their group (user request 2026-12-03: „usually
+    // we cut them from templates on a concrete stair”, so on by default)
+    orderWindersFromTemplates: true,
   };
 }
 
@@ -504,12 +514,15 @@ export function sanitizeCladdingConfig(raw) {
     postCap: POST_CAPS.includes(c.postCap) ? c.postCap : 'pyramid',
     postCapHeightMm: num(c.postCapHeightMm, d.postCapHeightMm, 0, 300),
     postGrooves: Math.round(num(c.postGrooves, d.postGrooves, 0, 6)),
+    postDecorative: c.postDecorative === true,
+    postDecorativePriceNet: num(c.postDecorativePriceNet, 0, 0, 100000),
     railingStyle: c.railingStyle === 'socha' ? 'socha' : 'standard',
     sochaBaseHeightMm: num(c.sochaBaseHeightMm, d.sochaBaseHeightMm, 0, 500),
     sochaBaseExtraMm: num(c.sochaBaseExtraMm, d.sochaBaseExtraMm, 0, 40),
     sochaTopHeightMm: num(c.sochaTopHeightMm, d.sochaTopHeightMm, 10, 60),
     sochaBottomWidthMm: num(c.sochaBottomWidthMm, d.sochaBottomWidthMm, 20, 100),
     orderPostMarginMm: num(c.orderPostMarginMm, d.orderPostMarginMm, 0, 500),
+    orderWindersFromTemplates: c.orderWindersFromTemplates !== false,
     ledTreadEnabled: !!c.ledTreadEnabled,
     ledSkirtingEnabled: !!c.ledSkirtingEnabled,
     ledHandrailEnabled: !!c.ledHandrailEnabled,
@@ -555,6 +568,11 @@ export function sanitizeCladdingConfig(raw) {
     railingPostEdits: sanitizePostEdits(c.railingPostEdits),
     railingPostOverrides: sanitizePostOverrides(c.railingPostOverrides),
     postHandrailJoint: ['none', 'start', 'both'].includes(c.postHandrailJoint) ? c.postHandrailJoint : 'none',
+    railingEndEdits: Object.fromEntries(
+      Object.entries(c.railingEndEdits && typeof c.railingEndEdits === 'object' ? c.railingEndEdits : {})
+        .map(([k, v]) => [k, Object.fromEntries(['fromMm', 'toMm'].filter((f) => Number.isFinite(v?.[f]) && v[f] !== 0).map((f) => [f, Math.max(-20000, Math.min(20000, v[f]))]))])
+        .filter(([, v]) => Object.keys(v).length)
+    ),
     railingAntresolaEdges: Object.fromEntries(Object.entries(c.railingAntresolaEdges && typeof c.railingAntresolaEdges === 'object' ? c.railingAntresolaEdges : {}).filter(([k, v]) => /^\d+$/.test(k) && typeof v === 'boolean')),
     openingManual: Array.isArray(c.openingManual) && c.openingManual.length >= 3 && c.openingManual.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y)) ? c.openingManual.map((p) => ({ x: p.x, y: p.y })) : null,
   };

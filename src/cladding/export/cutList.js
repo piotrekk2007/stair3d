@@ -80,7 +80,7 @@ export function buildCutList(built, { species = '', cls = '' } = {}) {
       // (the cap is within the post's height; ordered longer by the margin — cut to length on site, user decision 2026-11-23)
       const margin = Math.max(0, config.orderPostMarginMm ?? 0);
       const len = Math.max(...ps.map((p) => p.topZ - p.bottomZ)) + margin;
-      rows.push({ code: `SL-${n}${sizes.length > 1 ? String.fromCharCode(97 + k) : ''}`, name: `${socha ? 'Słupy Socha' : 'Słupy ozdobne'} — ${where}`, qty: ps.length, lengthMm: r0(len), widthMm: size, thicknessMm: size, material: wood, notes: `${socha ? `Socha: podstawa ${r0(config.sochaBaseHeightMm)} mm (+${r0(config.sochaBaseExtraMm)} mm), frezy na bokach, czapka schodkowa` : `z czapką; frezy: ${config.postGrooves}`}; najwyższy${margin ? `; z zapasem ${r0(margin)} mm na docięcie` : ''}` });
+      rows.push({ code: `SL-${n}${sizes.length > 1 ? String.fromCharCode(97 + k) : ''}`, name: `${socha ? 'Słupy Socha' : config.postDecorative ? 'Słupy ozdobne' : 'Słupy'} — ${where}`, qty: ps.length, lengthMm: r0(len), widthMm: size, thicknessMm: size, material: wood, notes: `${socha ? `Socha: podstawa ${r0(config.sochaBaseHeightMm)} mm (+${r0(config.sochaBaseExtraMm)} mm), frezy na bokach, czapka schodkowa` : `z czapką; frezy: ${config.postGrooves}`}; najwyższy${margin ? `; z zapasem ${r0(margin)} mm na docięcie` : ''}` });
     });
   }
   for (const w of built.balustrade?.wallRails || []) {

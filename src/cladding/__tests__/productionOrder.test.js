@@ -95,7 +95,8 @@ test('winders noted „kształt wg szablonów”; every line of the order has a 
   });
   const o = buildProductionOrder(b, createDefaultQuoteSettings());
   const g = o.groups.find((x) => x.title.startsWith('Stopnie zabiegowe'));
-  assert.equal(g.note, 'kształt wg szablonów');
+  // (the winders' note — an option, on by default, set in bold: user request 2026-12-03)
+  assert.equal(g.note, 'Stopnie zabiegowe wg szablonów');
   assert.ok(g.lines.every((l) => !l.note));
   const html = productionOrderHTML(o);
   const lines = o.groups.reduce((n, x) => n + x.lines.length, 0);

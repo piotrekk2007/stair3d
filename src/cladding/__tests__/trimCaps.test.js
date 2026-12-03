@@ -60,7 +60,8 @@ test('the posts\' tops: rounded (turned — a lathe) or none (the shaft to the t
   let meshes = 0;
   post.traverse((o) => o.isMesh && meshes++);
   assert.equal(meshes, 1 + b.config.postGrooves, 'the shaft (+ its grooves) only');
-  const q = buildCladdingQuote(b, createDefaultQuoteSettings());
+  // (the cap named on DECORATIVE posts — ticked since 2026-12-03)
+  const q = buildCladdingQuote(buildCladdingStair(cfg({ ...base, postCap: 'none', postDecorative: true })), createDefaultQuoteSettings());
   assert.match(q.lines.find((l) => /Słupy ozdobne/.test(l.name)).name, /bez czapki/);
 });
 
