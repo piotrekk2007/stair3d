@@ -185,3 +185,20 @@
 .clad-rail-side select.clad-small { max-width: 150px; }
 .clad-rail-side .clad-range { width: 46px; }
 .clad-range-wrap { white-space: nowrap; }
+
+/* „📋 Rozpoznaj z wyceny” (importPanel.js) */
+.clad-import { position: fixed; z-index: 1000; right: 16px; top: 56px; bottom: 16px; width: 560px; max-width: calc(100vw - 32px); overflow-y: auto; background: #fff; color: #141414; border: 1px solid #c3c9d0; border-radius: 8px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18); padding: 10px 12px; font: 13px/1.4 "Segoe UI", Arial, sans-serif; }
+.clad-import[hidden] { display: none; }
+.clad-import-head { display: flex; align-items: center; margin-bottom: 6px; }
+.clad-import-head button { margin-left: auto; border: 0; background: transparent; font-size: 15px; cursor: pointer; }
+.clad-import textarea { width: 100%; box-sizing: border-box; font: 12px/1.35 Consolas, monospace; margin: 6px 0; }
+.clad-import .clad-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.clad-import .clad-primary { background: #97bb3d; border: 1px solid #97bb3d; font-weight: 600; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+.clad-import .clad-link { border: 0; background: none; color: #1a5fb4; text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
+.clad-import-bad { color: #b3261e; font-weight: 600; }
+.clad-import-lines td:first-child { white-space: nowrap; color: #5a3d24; font-weight: 600; width: 80px; }
+.clad-import-lines tr.bad td, .clad-import-compare tr.bad td { background: #f8d7da; }
+.clad-import-lines tr.muted td { color: #888; }
+.clad-import-notes { background: #fff8e5; border-radius: 4px; padding: 6px 8px; margin: 6px 0; font-size: 12px; }
+.clad-import-compare td:first-child { white-space: nowrap; }
+.clad-import-lines td, .clad-import-compare td, .clad-import-compare th { text-align: left !important; vertical-align: top; }

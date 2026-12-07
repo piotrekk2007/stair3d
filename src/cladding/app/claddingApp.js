@@ -45,6 +45,7 @@ import { downloadTextFile } from '../../export/downloadTextFile.js';
 import { createPresentationLogo, savePresentationSnapshot } from '../../app/presentation.js';
 import { createAiRenderPanel } from '../../app/aiRenderPanel.js';
 import { createAiOfferTextPanel } from '../../app/aiOfferTextPanel.js';
+import { createImportPanel } from './importPanel.js';
 import { createOfferFramesPanel } from '../../app/offerFramesPanel.js';
 import { LOGO_CORNERS, LOGO_SIZE_PCT } from '../../scene/presentationImage.js';
 
@@ -70,6 +71,7 @@ export function mountCladdingApp(rootEl, host = {}) {
         <button type="button" data-act="new">Nowy</button>
         <button type="button" data-act="save">Zapisz</button>
         <button type="button" data-act="load">Wczytaj</button>
+        <button type="button" data-act="import-sheet" title="Wklej pomiar z kartki (opis schodów + lista elementów: grubość x szerokość x długość - ilość - typ) — program rozpozna stopnie, zabiegi, podstopnice, balustradę i zbuduje z nich schody do wizualizacji i wyceny">📋 Rozpoznaj z wyceny</button>
         <span class="clad-sep"></span>
         <button type="button" data-act="dxf" title="Wszystkie elementy schodów drewnianych płasko 1:1 (mm): stopnie, podesty, noski, podstopnice, listwy, wangi obiciowe, szyby — z kodami i wymiarami">⬇ DXF 1:1</button>
         <button type="button" data-act="dae" title="Model 3D schodów drewnianych dla SketchUpa (COLLADA, mm) — grupy Stopnie / Podstopnice / Listwy i wangi / Balustrada / Beton">⬇ DAE</button>
@@ -151,6 +153,8 @@ export function mountCladdingApp(rootEl, host = {}) {
     <input type="file" accept=".json,application/json" class="clad-pricelist-all-file" hidden />
   `;
   const $ = (sel) => rootEl.querySelector(sel);
+  // („📋 Rozpoznaj z wyceny” — made further down; rebuild() refreshes its comparison)
+  let importPanel = null;
   const seqEl = $('.clad-seq');
   const planEl = $('.clad-plan');
   const view3dEl = $('.clad-3d');
@@ -2138,6 +2142,7 @@ export function mountCladdingApp(rootEl, host = {}) {
   // --- rebuild -------------------------------------------------------------------------------------------------
   function rebuild() {
     state.built = buildCladdingStair(state.config);
+    importPanel?.refresh();
     linkFloor();
     if (state.selected !== null && state.selected >= state.built.concrete.elements.length) state.selected = null;
     if (state.view === 'plan') renderPlan();
@@ -2152,6 +2157,25 @@ export function mountCladdingApp(rootEl, host = {}) {
     renderQuote();
     renderOffer();
   }
+  // „📋 Rozpoznaj z wyceny” (user request 2026-12-07): the sheet → the project (undoable), its colours as named
+  importPanel = createImportPanel({
+    getConfig: () => state.config,
+    getBuilt: () => state.built,
+    onApply: (r) => {
+      change((c) => {
+        for (const k of Object.keys(c)) delete c[k];
+        Object.assign(c, r.config);
+      });
+      state.selected = null;
+      state.selectedPost = null;
+      if (r.appearance) {
+        state.appearance = sanitizeAppearance({ ...state.appearance, ...r.appearance });
+        setCladdingAppearance(state.appearance);
+      }
+      refreshAll();
+    },
+  });
+  $('[data-act="import-sheet"]').addEventListener('click', () => importPanel.toggle());
   function refreshAll() {
     renderSequence();
     gui.controllersRecursive().forEach((c) => c.updateDisplay());

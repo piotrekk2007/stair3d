@@ -228,6 +228,30 @@ only (as DREWEX).
   the winders' group says so in bold and framed; off = no note (starter steps keep „kształt wg szablonów”).
 - Tests: `__tests__/railingEndsDecorative.test.js`.
 
+## „📋 Rozpoznaj z wyceny” — the contractor's sheet as text (user request 2026-12-07)
+
+- The toolbar's „📋 Rozpoznaj z wyceny” (`app/importPanel.js`): the measurement pasted as text — a description of the
+  stair, then the elements in walking order in the workshop's own order format („t x w x l - n szt. - typ”) — „Rozpoznaj”
+  shows what every line was read as (red = not understood), the assumptions, then „Wstaw do projektu” replaces the
+  project's flights, walls and balustrade (undoable) and sets the colours named; the comparison with the sheet stays
+  in the panel (✓ / ≠ per line). The quote is the model's (Kosztorys) — a difference is fixed on the plan or by an own
+  quote line. Own parser, no network (user decision: AI only if the sheets prove too free-form).
+- `import/measureText.js parseMeasureText` (pure): the description („Schody z podstopniami MDF, bieg 180 stopni w
+  prawo, 5 zabiegów”, „wysokość …”, „wznios …”), section heads with their attributes („Stopnie proste, kr. R6, + kanał
+  na podstopień” → the edge profile, the riser groove) and their size lines, winders („Stopnie zabiegowe 5 szt. wg
+  szablonu”), a landing, risers („Podstopnie MDF czarne” + „16x185x1050 - 6 szt”), the exit nosing, posts, the handrail
+  („70x40 - dł. 2200”), balusters („fi20 metal, czarne - 14 szt.”); bullets and „<-- notes” ignored, diacritics optional.
+- `import/measureImport.js importMeasure` (pure): the steps as FINISHED elements (`measured: 'finished'`: going = the
+  tread's depth, width = its length); the rise = the riser board's height − the groove (`riserTopOverlapMm` when the
+  treads have one — the module's own riser rule inverted), riser groups to step groups in order, a zone takes the rise
+  before it; „wznios” wins, else „wysokość” over the rises, else 180 + a note; the type P / L / CZ / PL → walls on the
+  other / that / both / no sides (`wallList`, a winder zone's outer side walled where the flights beside it are) and the
+  balustrade on the open sides; the posts' size, the handrail's section, round / square balusters; the balusters per
+  tread and posts added evenly between the end posts so the counts come near the sheet's; the winders „wg szablonów”
+  in the order when the sheet says so. `compareWithSheet` — per step group count / sizes / type, the winders, the risers
+  (the winders' counted apart), the exit nosing, the posts, the handrail's length, the balusters.
+- Tests: `__tests__/measureImport.test.js` (the user's own sheet first).
+
 ## Winder warnings (2026-11-04, user request)
 
 `claddingModel.js winderDiagnostics` — WARNINGs only (the concrete is already there): `PL-LEGAL-C-01` (WT § 69 ust. 5:
