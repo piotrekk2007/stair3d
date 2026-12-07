@@ -15,6 +15,9 @@
 //   posts       „Słupy dąb 3 szt. 70x70 mm”
 //   handrail    „Poręcz 70x40 - dł. 2200 - 1 szt.”
 //   balusters   „Tralki fi20 metal, czarne - 14 szt.”
+//   balustrade  „Balustrada na 1 biegu: harfa od stopni do sufitu” (its flight / side / infill — harfa, tralki, szkło,
+//               tralki z oczkiem), „Na drugim biegu poręcz na ścianie z prawej strony” (a wall handrail) — user report
+//               2026-12-07
 
 const fold = (s) =>
   String(s)
@@ -65,6 +68,26 @@ function profileOf(f) {
   return null;
 }
 const grooveOf = (f) => /kanal|wpust|frez|rowek/.test(f);
+// which flight a sentence is about (0-based; „na 1 biegu”, „bieg 2”, „drugi bieg”, „na drugim biegu”), null = not said
+const ORDINALS = [['pierwsz', 0], ['drug', 1], ['trzec', 2], ['czwart', 3]];
+function flightOf(f) {
+  const n = f.match(/(\d+)\s*\.?\s*bieg/) || f.match(/bieg\w*\s*(?:nr\.?\s*)?(\d+)/);
+  if (n) return Math.max(0, Number(n[1]) - 1);
+  const o = f.match(/(pierwsz|drug|trzec|czwart)\w*\s+bieg/);
+  return o ? ORDINALS.find(([w]) => w === o[1])[1] : null;
+}
+// which side a sentence names (walking up), null = not said
+const sideOf = (f) => (/(?:^|[^a-z])praw/.test(f) ? 'right' : /(?:^|[^a-z])lew/.test(f) ? 'left' : null);
+// the infill a sentence names, null = not said
+function infillOf(f) {
+  if (/harf/.test(f)) return 'harp';
+  if (/oczk/.test(f)) return 'metal-loop';
+  if (/szk|szyb/.test(f)) return /rotul|na boku|boczn/.test(f) ? 'glass-side' : 'glass-posts';
+  if (/tralk/.test(f)) return 'balusters';
+  return null;
+}
+export const INFILL_NAMES = Object.freeze({ harp: 'harfa', 'metal-loop': 'tralki metalowe z oczkiem', 'glass-side': 'szkło na boku', 'glass-posts': 'szkło między słupkami', balusters: 'tralki' });
+const SIDE_NAMES = { left: 'z lewej', right: 'z prawej' };
 
 /**
  * @param {string} text
@@ -81,6 +104,8 @@ export function parseMeasureText(text) {
   let posts = null;
   let handrail = null;
   let balusters = null;
+  const railings = []; // {flight, side, infill} — „balustrada na 1 biegu: harfa”
+  const wallRails = []; // {flight, side} — „poręcz na ścianie”
   const lines = [];
   let section = null; // 'steps' | 'risers' | 'landing'
   let stepAttrs = { profile: null, groove: false };
@@ -108,6 +133,8 @@ export function parseMeasureText(text) {
       if (/bez podstop/.test(f)) header.risers = false;
       else if (/podstop/.test(f)) header.risers = true;
       if (/mdf/.test(f)) riserInfo.material = 'MDF';
+      // („podstopnie MDF (czarne)” in the description)
+      if (/podstop/.test(f) && colorOf(f)) riserInfo.color = colorOf(f);
       if (header.turn) parts.push(`skręt ${header.degrees === 180 ? '180°' : '90°'} w ${header.turn.endsWith('left') ? 'lewo' : 'prawo'}`);
       if (header.winders) parts.push(`${header.winders} zabiegów`);
       if (header.risers !== null) parts.push(header.risers ? `z podstopnicami${riserInfo.material ? ` ${riserInfo.material}` : ''}` : 'bez podstopnic');
@@ -157,7 +184,20 @@ export function parseMeasureText(text) {
       say('nosing', `Nosek na wyjściu${exitNosing.lengthMm ? ` ${exitNosing.lengthMm} mm` : ''}`);
       continue;
     }
-    // --- the balustrade
+    // --- a sentence about the balustrade on a flight (no sizes): a wall handrail, or the balustrade with its infill
+    if (!dims && count === null && /porecz/.test(f) && /scian|przyscien/.test(f)) {
+      const w = { flight: flightOf(f), side: sideOf(f) };
+      wallRails.push(w);
+      say('wallrail', `Poręcz przyścienna${w.flight !== null ? ` — bieg ${w.flight + 1}` : ''}${w.side ? `, ${SIDE_NAMES[w.side]}` : ''}`);
+      continue;
+    }
+    if (!dims && count === null && /balustrad|harf/.test(f)) {
+      const r = { flight: flightOf(f), side: sideOf(f), infill: infillOf(f) };
+      railings.push(r);
+      say('railing', `Balustrada${r.flight !== null ? ` — bieg ${r.flight + 1}` : ''}${r.side ? `, ${SIDE_NAMES[r.side]}` : ''}${r.infill ? `: ${INFILL_NAMES[r.infill]}` : ''}`);
+      continue;
+    }
+    // --- the balustrade's elements
     if (/slup/.test(f)) {
       posts = { count: count ?? 1, sizeMm: dims?.[0] ?? null, material: /dab/.test(f) ? 'dąb' : null };
       say('posts', `Słupy: ${posts.count} szt.${posts.sizeMm ? `, ${posts.sizeMm} × ${dims[1] ?? posts.sizeMm} mm` : ''}`);
@@ -205,5 +245,5 @@ export function parseMeasureText(text) {
     }
     say('unknown', 'nie rozpoznano');
   }
-  return { header, items, risers, riserInfo, exitNosing, posts, handrail, balusters, lines };
+  return { header, items, risers, riserInfo, exitNosing, posts, handrail, balusters, railings, wallRails, lines };
 }

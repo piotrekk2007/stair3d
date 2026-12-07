@@ -197,12 +197,14 @@ export function createDefaultCladdingConfig() {
     ledEndMarginMm: 30,
     ledPowerWPerM: 9.6,
     ledSupplyReservePct: 20,
-    // decorative posts (user request 2026-11-04: "ozdobne słupy z czapkami i frezowaniami")
-    postSizeMm: 90,
+    // the posts: by default plain 70 × 70 with a straight top (user decision 2026-12-07: „the pointed caps are not the
+    // standard”); caps and grooves for the decorative ones (user request 2026-11-04: "ozdobne słupy z czapkami i
+    // frezowaniami")
+    postSizeMm: 70,
     postAboveHandrailMm: 120,
-    postCap: 'pyramid', // 'flat' | 'pyramid' | 'ball' | 'round' (a turned, rounded top) | 'none' (the shaft square to its top)
+    postCap: 'none', // 'none' (the shaft square to its top) | 'flat' | 'pyramid' | 'ball' | 'round' (a turned, rounded top)
     postCapHeightMm: 60,
-    postGrooves: 2, // milled rings round the post under its cap
+    postGrooves: 0, // milled rings round the post under its cap
     // decorative posts priced on their own (user request 2026-12-03: „plain 70 × 70 posts were counted as decorative” —
     // ticked: „Słupy ozdobne”, one price per piece typed for the job; else the plain posts from the post table)
     postDecorative: false,
@@ -512,7 +514,7 @@ export function sanitizeCladdingConfig(raw) {
     handrailHeightMm: num(c.handrailHeightMm, d.handrailHeightMm, 20, 150),
     postSizeMm: num(c.postSizeMm, d.postSizeMm, 40, 250),
     postAboveHandrailMm: num(c.postAboveHandrailMm, d.postAboveHandrailMm, 0, 500),
-    postCap: POST_CAPS.includes(c.postCap) ? c.postCap : 'pyramid',
+    postCap: POST_CAPS.includes(c.postCap) ? c.postCap : 'none',
     postCapHeightMm: num(c.postCapHeightMm, d.postCapHeightMm, 0, 300),
     postGrooves: Math.round(num(c.postGrooves, d.postGrooves, 0, 6)),
     postDecorative: c.postDecorative === true,

@@ -209,6 +209,11 @@ only (as DREWEX).
   a side's every stretch counted — a zone's dusza pieces and the steps are separate runs).
 - Tests: `__tests__/halfTurnWinders.test.js`.
 
+## Default posts (user decision 2026-12-07)
+
+Plain 70 × 70 with a straight top: `postSizeMm` 70, `postCap` 'none' (the shaft square to its top), `postGrooves` 0 —
+„the pointed caps are not the standard”; caps / grooves stay for the decorative ones.
+
 ## Posts, the quote's categories, the balustrade's ends, the order's templates (user requests 2026-12-03)
 
 - Posts: plain by default — „Słupy — …”, priced from the post table by their section (`postsMaterial`). „Słupy ozdobne
@@ -240,7 +245,11 @@ only (as DREWEX).
   prawo, 5 zabiegów”, „wysokość …”, „wznios …”), section heads with their attributes („Stopnie proste, kr. R6, + kanał
   na podstopień” → the edge profile, the riser groove) and their size lines, winders („Stopnie zabiegowe 5 szt. wg
   szablonu”), a landing, risers („Podstopnie MDF czarne” + „16x185x1050 - 6 szt”), the exit nosing, posts, the handrail
-  („70x40 - dł. 2200”), balusters („fi20 metal, czarne - 14 szt.”); bullets and „<-- notes” ignored, diacritics optional.
+  („70x40 - dł. 2200”), balusters („fi20 metal, czarne - 14 szt.”); sentences about the balustrade (user report
+  2026-12-07): „Balustrada na 1 biegu: harfa od stopni do sufitu” (`railings` {flight, side, infill — harfa / tralki /
+  szkło (na rotulach = on the side) / oczko}) → that flight's open side(s) or the side named, its own infill
+  (`railingInfillSides`); „Na drugim biegu poręcz na ścianie z prawej strony” (`wallRails` {flight, side}) → `wallRails`
+  on that walled side (a note when the side has no wall); bullets and „<-- notes” ignored, diacritics optional.
 - `import/measureImport.js importMeasure` (pure): the steps as FINISHED elements (`measured: 'finished'`: going = the
   tread's depth, width = its length); the rise = the riser board's height − the groove (`riserTopOverlapMm` when the
   treads have one — the module's own riser rule inverted), riser groups to step groups in order, a zone takes the rise

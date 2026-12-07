@@ -12,7 +12,9 @@
 //   - the tread's type: P = open (and nosed) on the right, a wall on the left; L the other way; CZ = between walls; PL
 //     = open on both sides; a winder zone's outer side walled where the flights beside it are;
 //   - the balustrade on the open sides, its posts / handrail / balusters as listed, the balusters per tread and the
-//     posts added between the ends so the counts come near the sheet's.
+//     posts added between the ends so the counts come near the sheet's; a sentence „balustrada na 1 biegu: harfa …”
+//     puts it on that flight's open side(s) (or the side named) with that infill, „poręcz na ścianie z prawej” a wall
+//     handrail on that walled side (user report 2026-12-07).
 
 import { sanitizeCladdingConfig } from '../schema.js';
 import { buildCladdingStair } from '../buildCladdingStair.js';
@@ -55,6 +57,7 @@ export function importMeasure(parsed, base) {
   const sequence = [];
   const wallSpans = []; // {flight, side, from, to} element indices
   const railing = {};
+  const flightSides = {}; // {[flight]: {open: Set, wall: Set}} — from the steps' types
   const groupOfItem = [];
   let flight = 0;
   let index = 0;
@@ -70,6 +73,9 @@ export function importMeasure(parsed, base) {
       const s = sides(x.type);
       for (const side of s.wall) wallSpans.push({ flight, side, from: index, to: index + x.count - 1 });
       for (const side of s.open) (railing[flight] ||= {})[side] = true;
+      const fs = (flightSides[flight] ||= { open: new Set(), wall: new Set() });
+      s.open.forEach((x2) => fs.open.add(x2));
+      s.wall.forEach((x2) => fs.wall.add(x2));
       if (!x.type) notes.push(`Stopnie ${x.thicknessMm}×${x.depthMm}×${x.lengthMm}: bez typu (P / L / CZ / PL) — przyjęto bez ścian.`);
       index += x.count;
     } else if (x.kind === 'winders') {
@@ -98,8 +104,41 @@ export function importMeasure(parsed, base) {
   });
   const wallList = wallSpans.map((w, k) => ({ id: `w-sheet-${k + 1}`, flight: w.flight, side: w.side, type: 'full', from: w.from, to: w.to }));
 
-  const hasRailing = !!(parsed.posts || parsed.handrail || parsed.balusters);
-  if (hasRailing && !Object.keys(railing).length) notes.push('Balustrada na kartce, ale żaden stopień nie ma otwartego boku (P / L / PL) — nie została ustawiona na planie.');
+  // the balustrade: the sentences naming a flight (its open sides, or the side named; its infill), else every open side
+  // when the sheet lists its elements
+  const named = parsed.railings || [];
+  const infillSides = {};
+  const flights = Object.keys(flightSides).map(Number);
+  let railingSides = {};
+  if (named.length) {
+    for (const r of named) {
+      for (const f of r.flight !== null ? [r.flight] : flights) {
+        const fs = flightSides[f];
+        const ss = r.side ? [r.side] : fs ? [...fs.open] : [];
+        if (!ss.length) notes.push(`Balustrada na biegu ${f + 1}: bieg nie ma otwartego boku (P / L / PL) — podaj stronę („z lewej / z prawej”).`);
+        for (const side of ss) {
+          (railingSides[f] ||= {})[side] = true;
+          if (r.infill) (infillSides[f] ||= {})[side] = r.infill;
+          if (fs?.wall.has(side)) notes.push(`Balustrada na biegu ${f + 1} ${side === 'left' ? 'z lewej' : 'z prawej'}: po tej stronie jest ściana (typ stopni) — sprawdź.`);
+        }
+      }
+    }
+  } else if (parsed.posts || parsed.handrail || parsed.balusters) railingSides = railing;
+  const hasRailing = Object.keys(railingSides).length > 0;
+  if ((parsed.posts || parsed.handrail || parsed.balusters) && !hasRailing) notes.push('Balustrada na kartce, ale żaden stopień nie ma otwartego boku (P / L / PL) — nie została ustawiona na planie.');
+  // the wall handrails: on the walled side named (or every walled side of that flight)
+  const wallRails = {};
+  for (const w of parsed.wallRails || []) {
+    for (const f of w.flight !== null ? [w.flight] : flights) {
+      const fs = flightSides[f];
+      const ss = w.side ? [w.side] : fs ? [...fs.wall] : [];
+      if (!ss.length) notes.push(`Poręcz przyścienna na biegu ${f + 1}: bieg nie ma ściany — podaj stronę.`);
+      for (const side of ss) {
+        (wallRails[f] ||= {})[side] = true;
+        if (!fs?.wall.has(side)) notes.push(`Poręcz przyścienna na biegu ${f + 1} ${side === 'left' ? 'z lewej' : 'z prawej'}: po tej stronie nie ma ściany (typ stopni) — poręcz przyścienna stoi tylko przy ścianie.`);
+      }
+    }
+  }
   const b = parsed.balusters;
   const patch = {
     sequence,
@@ -116,21 +155,24 @@ export function importMeasure(parsed, base) {
     wallList,
     walls: {},
     exitNosing: parsed.exitNosing ? true : base.exitNosing,
-    railingSides: hasRailing ? railing : {},
+    railingSides,
+    railingInfillSides: infillSides,
+    wallRails,
+    wallRailEdits: {},
     railingRangeSides: {},
     railingEndEdits: {},
     railingPostEdits: {},
     railingPostOverrides: {},
     ...(parsed.posts?.sizeMm ? { postSizeMm: parsed.posts.sizeMm } : {}),
     ...(parsed.handrail?.widthMm ? { handrailWidthMm: parsed.handrail.widthMm, handrailHeightMm: parsed.handrail.heightMm ?? base.handrailHeightMm } : {}),
-    ...(b ? { railingInfill: 'balusters', railingInfillSides: {}, balusterShape: b.shape, ...(b.sizeMm ? { balusterSizeMm: b.sizeMm } : {}) } : {}),
+    ...(b ? { railingInfill: 'balusters', balusterShape: b.shape, ...(b.sizeMm ? { balusterSizeMm: b.sizeMm } : {}) } : {}),
     // the order prints the winders „wg szablonów” when the sheet says so
     ...(items.some((x) => x.kind === 'winders') ? { orderWindersFromTemplates: items.some((x) => x.kind === 'winders' && x.templates) || base.orderWindersFromTemplates } : {}),
   };
   let config = sanitizeCladdingConfig({ ...base, ...patch });
 
   // the balustrade fitted to the sheet's counts: balusters per tread, posts added evenly between the ends
-  if (hasRailing && Object.keys(railing).length) {
+  if (hasRailing) {
     let built = buildCladdingStair(config);
     const sections = built.balustrade.sections.filter((s) => s.kind === 'stairs');
     const treads = sections.reduce((n, s) => n + (s.treadCount || 0), 0);

@@ -100,3 +100,45 @@ coś zupełnie innego`);
   // nothing to build the stair from → said so
   assert.match(importMeasure(parseMeasureText('Poręcz 2 m'), createDefaultCladdingConfig()).error, /Nie znaleziono stopni/);
 });
+
+// user report 2026-12-07: „the harp was not recognised, nor the wall handrail on the second flight”
+test('sentences about the balustrade: a harp on flight 1, a wall handrail on flight 2 on the right', () => {
+  const sheet = `Schody z podstopniami MDF (czarne), skręcają w prawo 180 stopni, drugi bieg między ścianami.
+Stopnie proste kr. R6 + kanał na podstopnie
+40x310x1020 - L - 8 szt.
+
+Stopnie zabiegowe wg. szablonów 4 szt.
+
+Stopnie proste kr. r6 + kanał 
+40x310x1000 - CZ -4 szt.
+
+Nosek wykończeniowy 1000 mm
+
+Balustrada na 1 biegu: Harfa od stopni do sufitu.
+Na drugim biegu poręcz na ścianie z prawej strony.`;
+  const p = parseMeasureText(sheet);
+  assert.deepEqual(p.lines.filter((l) => l.kind === 'unknown'), []);
+  assert.deepEqual(p.railings, [{ flight: 0, side: null, infill: 'harp' }]);
+  assert.deepEqual(p.wallRails, [{ flight: 1, side: 'right' }]);
+  assert.equal(p.riserInfo.color, 'black', '„(czarne)” in the description');
+  const r = importMeasure(p, createDefaultCladdingConfig());
+  // L on flight 1: open on the left → the harp there; CZ on flight 2: walled → the wall handrail on its right
+  assert.deepEqual(r.config.railingSides, { 0: { left: true, right: false } });
+  assert.deepEqual(r.config.railingInfillSides, { 0: { left: 'harp' } });
+  assert.deepEqual(r.config.wallRails, { 1: { left: false, right: true } });
+  const b = buildCladdingStair(r.config);
+  const harp = b.balustrade.sections.find((s) => s.id === 'railing-0-left');
+  assert.equal(harp?.infill, 'harp');
+  assert.ok(harp.harp.rods.length > 10);
+  assert.deepEqual(b.balustrade.wallRails.map((w) => `${w.key.flight}-${w.key.side}`), ['1-right']);
+  // other phrasings
+  const q = parseMeasureText('Stopnie 40x300x1000 - 5 szt - PL\nbalustrada z prawej: szkło na rotulach\nporęcz przyścienna bieg 1 z lewej');
+  assert.deepEqual(q.railings, [{ flight: null, side: 'right', infill: 'glass-side' }]);
+  assert.deepEqual(q.wallRails, [{ flight: 0, side: 'left' }]);
+});
+
+// user decision 2026-12-07: the default posts are plain 70 × 70 with a straight top (no pointed cap, no grooves)
+test('the default balustrade post: 70 × 70, a straight top, no grooves', () => {
+  const c = createDefaultCladdingConfig();
+  assert.deepEqual([c.postSizeMm, c.postCap, c.postGrooves], [70, 'none', 0]);
+});

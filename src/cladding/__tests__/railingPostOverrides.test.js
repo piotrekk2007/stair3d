@@ -42,7 +42,7 @@ test('the first post flush with the handrail, no cap, thicker — the others as 
   const q = buildCladdingQuote(buildCladdingStair(c), createDefaultQuoteSettings()).lines.find((l) => l.id.endsWith('-posts'));
   assert.match(q.dims, /1 × 120 × 120 mm/);
   const cut = buildCutList(buildCladdingStair(c)).filter((r) => /^SL-/.test(r.code));
-  assert.deepEqual(cut.map((r) => [r.widthMm, r.qty]), [[90, 1], [120, 1]]);
+  assert.deepEqual(cut.map((r) => [r.widthMm, r.qty]), [[c.postSizeMm, 1], [120, 1]], '(the default size — 70 since 2026-12-07)');
 });
 
 // user request 2026-11-23 (the user's picture): the handrail running straight into the post — both cut along one mitre

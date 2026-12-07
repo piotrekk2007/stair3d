@@ -650,7 +650,9 @@ per piece); the quote's categories fold (folded by default); a balustrade's ends
 wyceny” (user request 2026-12-07; `import/measureText.js` + `import/measureImport.js`, panel `app/importPanel.js`): the
 contractor's sheet as text (description + „t x w x l - n szt. - typ” lines, risers, nosing, posts, handrail, balusters)
 → the project (finished step sizes, rise = riser − groove, walls / balustrade by the type P / L / CZ / PL, colours) →
-the model compared with the sheet (✓ / ≠). The last flight's side may end with its last post ON THE FLOOR above (`railingEndOnFloorSides`, `endPostOnFloorMm` past the exit edge — on the antresola nosing). „🎬 Prezentacja” (the 3D only, the
+the model compared with the sheet (✓ / ≠); sentences about the balustrade too („balustrada na 1 biegu: harfa”, „poręcz
+na ścianie z prawej” → `railingInfillSides` / `wallRails`). Default posts plain 70 × 70, straight top (`postCap`
+'none', no grooves — user decision 2026-12-07). The last flight's side may end with its last post ON THE FLOOR above (`railingEndOnFloorSides`, `endPostOnFloorMm` past the exit edge — on the antresola nosing). „🎬 Prezentacja” (the 3D only, the
 shared logo + „Zapisz zdjęcie” — `app/presentation.js`). „⬇ Formatki CSV” (`export/cutList.js`, the DXF's pieces + the balustrade's
 wood, Excel PL). „📦 Model 3D dla klienta” in „Oferta” (HTML viewer / GLB / USDZ — the shared
 `export/clientModelExport.js` on `export/clientModel.js`). Tape measures: plan mode „📏 Miarka” (the shared
