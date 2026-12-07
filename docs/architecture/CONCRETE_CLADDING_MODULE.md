@@ -660,7 +660,9 @@ bracket an arm + stub + wall plate, in the `Railing` group), plan (the line + a 
 
 „🎬 Prezentacja” (toolbar, `app/claddingApp.js setPresentation`): the 3D only (the bar, the panels and the plan's modes
 hidden — `.clad-app.clad-present`), no grid / axes, the ground and its shadow as the self-supporting presentation, the
-slab hidden and the walls shown by default (toggles „Strop” / „Ściany” on the floating bar), the stair framed again
+slab hidden and the walls shown by default (toggles „Strop” / „Ściany” on the floating bar — in the presentation THEY
+decide, whatever the 3D view's layers say: `claddingRenderer.js roomPartVisible`, user report 2026-12-07; the slab is
+drawn only with „Pokaż strop z otworem” on), the stair framed again
 without the room; Esc or „✕ Zakończ” goes back to the view before. The company logo through the SHARED
 `app/presentation.js createPresentationLogo` (read-only — the same logo, corner and size as the self-supporting one,
 remembered in this browser under `stair3d.presentationLogo`; „Logo…”, corner, size, „✕ logo”); „📷 Zapisz zdjęcie” =

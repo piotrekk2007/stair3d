@@ -439,6 +439,17 @@ function slabGeometry(outline, hole, bottomZ, topZ) {
 }
 
 /** @returns {THREE.Group} the stair: layers "Concrete", "Treads", "Risers" */
+/**
+ * Is a mesh of the 'Room' group (the slab or a wall) shown? In the presentation its own switches „Strop” / „Ściany”
+ * decide (user report 2026-12-07: with the 3D view's layer „Strop” off, ticking „Strop” in the presentation showed
+ * nothing — the two were ANDed); otherwise the 3D view's layers.
+ * @param {boolean} isSlab @param {{slab: boolean, walls: boolean}} layers @param {{on: boolean, slab: boolean, walls: boolean}} present
+ */
+export function roomPartVisible(isSlab, layers, present) {
+  if (present?.on) return !!(isSlab ? present.slab : present.walls);
+  return !!(isSlab ? layers.slab : layers.walls);
+}
+
 export function renderCladdingStair(built, { riserMaterial: riserMat = null, room: withRoom = true } = {}) {
   const root = new THREE.Group();
   root.name = 'CladdingStair';

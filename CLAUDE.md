@@ -655,7 +655,7 @@ contractor's sheet as text (description + „t x w x l - n szt. - typ” lines, 
 the model compared with the sheet (✓ / ≠); sentences about the balustrade too („balustrada na 1 biegu: harfa”, „poręcz
 na ścianie z prawej” → `railingInfillSides` / `wallRails`) and the skirting („listwa schodowa 11x70 po lewej” → the
 skirting on those walled sides only — `skirtingSides`, null = every walled side; the sides table's column „listwa”). Default posts plain 70 × 70, straight top (`postCap`
-'none', no grooves — user decision 2026-12-07). The last flight's side may end with its last post ON THE FLOOR above (`railingEndOnFloorSides`, `endPostOnFloorMm` past the exit edge — on the antresola nosing). „🎬 Prezentacja” (the 3D only, the
+'none', no grooves — user decision 2026-12-07). The last flight's side may end with its last post ON THE FLOOR above (`railingEndOnFloorSides`, `endPostOnFloorMm` past the exit edge — on the antresola nosing). „🎬 Prezentacja” (the 3D only — its own „Strop” / „Ściany” switches decide there, `roomPartVisible` —, the
 shared logo + „Zapisz zdjęcie” — `app/presentation.js`). „⬇ Formatki CSV” (`export/cutList.js`, the DXF's pieces + the balustrade's
 wood, Excel PL). „📦 Model 3D dla klienta” in „Oferta” (HTML viewer / GLB / USDZ — the shared
 `export/clientModelExport.js` on `export/clientModel.js`). Tape measures: plan mode „📏 Miarka” (the shared

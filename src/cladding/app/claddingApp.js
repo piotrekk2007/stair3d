@@ -9,7 +9,7 @@ import { skirtedSide } from '../schema.js';
 import { createDefaultCladdingConfig, sanitizeCladdingConfig, LANDING_TURNS, LANDING_TURN_LABELS, WINDER_TURN_LABELS, WALL_TYPE_LABELS } from '../schema.js';
 import { buildCladdingStair } from '../buildCladdingStair.js';
 import { expandSequence, signedOnZoneLine } from '../concreteModel.js';
-import { renderCladdingStair, setCladdingAppearance } from '../claddingRenderer.js';
+import { renderCladdingStair, setCladdingAppearance, roomPartVisible } from '../claddingRenderer.js';
 import { defaultAppearance, sanitizeAppearance, COLOR_PRESETS, FINISHES, FINISH_LABELS_PL, METAL_PRESETS, finishKey } from '../../scene/appearance.js';
 import { renderCladdingPlanSVG, claddingPlanBounds, claddingMeasureRefs } from '../claddingPlanRenderer.js';
 import { snapMeasurePoint } from '../../plan2d/planMeasure.js';
@@ -2088,7 +2088,7 @@ export function mountCladdingApp(rootEl, host = {}) {
     room?.traverse((o) => {
       if (!o.isMesh) return;
       const slab = o.name === 'Slab';
-      o.visible = (slab ? layers.slab : layers.walls) && (!present.on || (slab ? present.slab : present.walls));
+      o.visible = roomPartVisible(slab, layers, present);
     });
   }
   function setPresentation(on) {
