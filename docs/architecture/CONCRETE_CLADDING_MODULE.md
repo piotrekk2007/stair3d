@@ -249,7 +249,13 @@ Plain 70 × 70 with a straight top: `postSizeMm` 70, `postCap` 'none' (the shaft
   2026-12-07): „Balustrada na 1 biegu: harfa od stopni do sufitu” (`railings` {flight, side, infill — harfa / tralki /
   szkło (na rotulach = on the side) / oczko}) → that flight's open side(s) or the side named, its own infill
   (`railingInfillSides`); „Na drugim biegu poręcz na ścianie z prawej strony” (`wallRails` {flight, side}) → `wallRails`
-  on that walled side (a note when the side has no wall); bullets and „<-- notes” ignored, diacritics optional.
+  on that walled side (a note when the side has no wall); the skirting („Listwa schodowa 11x70 - po lewej stronie przy
+  ścianie” → `skirting` {thicknessMm, heightMm, side, flight, style, lengthM} → `skirtingEnabled`, its size, the sides
+  named in `skirtingSides`, a narrow strip ≤ 100 laid stepped unless „skośna”); bullets and „<-- notes” ignored,
+  diacritics optional.
+- The skirting per walled side (user request 2026-12-07): `skirtingSides` null = every walled side (as before), else
+  `{[flight]: {left, right}}` — `schema.js skirtedSide`, read by `finishModel.js`; the sides table's column „listwa”
+  (switching one side turns „every side” into the list of the sides that had it).
 - `import/measureImport.js importMeasure` (pure): the steps as FINISHED elements (`measured: 'finished'`: going = the
   tread's depth, width = its length); the rise = the riser board's height − the groove (`riserTopOverlapMm` when the
   treads have one — the module's own riser rule inverted), riser groups to step groups in order, a zone takes the rise

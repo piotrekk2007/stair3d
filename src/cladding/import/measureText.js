@@ -15,6 +15,8 @@
 //   posts       „Słupy dąb 3 szt. 70x70 mm”
 //   handrail    „Poręcz 70x40 - dł. 2200 - 1 szt.”
 //   balusters   „Tralki fi20 metal, czarne - 14 szt.”
+//   skirting    „Listwa schodowa 11x70 - po lewej stronie przy ścianie” (thickness × height, the side / flight; „schodkowa”
+//               / „skośna”) — user report 2026-12-07
 //   balustrade  „Balustrada na 1 biegu: harfa od stopni do sufitu” (its flight / side / infill — harfa, tralki, szkło,
 //               tralki z oczkiem), „Na drugim biegu poręcz na ścianie z prawej strony” (a wall handrail) — user report
 //               2026-12-07
@@ -106,6 +108,7 @@ export function parseMeasureText(text) {
   let balusters = null;
   const railings = []; // {flight, side, infill} — „balustrada na 1 biegu: harfa”
   const wallRails = []; // {flight, side} — „poręcz na ścianie”
+  const skirting = []; // {thicknessMm, heightMm, side, flight, style, lengthM} — „listwa schodowa 11x70 po lewej”
   const lines = [];
   let section = null; // 'steps' | 'risers' | 'landing'
   let stepAttrs = { profile: null, groove: false };
@@ -184,6 +187,15 @@ export function parseMeasureText(text) {
       say('nosing', `Nosek na wyjściu${exitNosing.lengthMm ? ` ${exitNosing.lengthMm} mm` : ''}`);
       continue;
     }
+    // --- the skirting board along a wall
+    if (/listw/.test(f)) {
+      const mb = f.match(/(\d+(?:[.,]\d+)?)\s*mb(?![a-z])/);
+      // (the length in running metres, „6 mb”)
+      const sk = { thicknessMm: dims?.[0] ?? null, heightMm: dims?.[1] ?? null, side: sideOf(f), flight: flightOf(f), style: /schodkow/.test(f) ? 'stepped' : /skosn|ukosn/.test(f) ? 'raked' : null, lengthM: mb ? num(mb[1]) : null };
+      skirting.push(sk);
+      say('skirting', `Listwa przyścienna${sk.thicknessMm ? ` ${sk.thicknessMm} × ${sk.heightMm}` : ''}${sk.flight !== null ? ` — bieg ${sk.flight + 1}` : ''}${sk.side ? `, ${SIDE_NAMES[sk.side]}` : ''}${sk.style ? `, ${sk.style === 'stepped' ? 'schodkowa' : 'skośna'}` : ''}${sk.lengthM ? `, ${sk.lengthM} mb` : ''}`);
+      continue;
+    }
     // --- a sentence about the balustrade on a flight (no sizes): a wall handrail, or the balustrade with its infill
     if (!dims && count === null && /porecz/.test(f) && /scian|przyscien/.test(f)) {
       const w = { flight: flightOf(f), side: sideOf(f) };
@@ -245,5 +257,5 @@ export function parseMeasureText(text) {
     }
     say('unknown', 'nie rozpoznano');
   }
-  return { header, items, risers, riserInfo, exitNosing, posts, handrail, balusters, railings, wallRails, lines };
+  return { header, items, risers, riserInfo, exitNosing, posts, handrail, balusters, railings, wallRails, skirting, lines };
 }

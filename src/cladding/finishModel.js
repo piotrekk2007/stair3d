@@ -8,6 +8,7 @@
 
 import { buildSideRuns, runPoint, runOutward } from './sideRuns.js';
 import { riserOn, riserThicknessOf } from './claddingModel.js';
+import { skirtedSide } from './schema.js';
 
 export const dedupe = (pts) => pts.filter((p, k) => k === 0 || Math.abs(p.s - pts[k - 1].s) > 1e-6 || Math.abs(p.z - pts[k - 1].z) > 1e-6);
 
@@ -134,7 +135,7 @@ export function buildFinishBoards(concrete, config) {
   // the wall corners at a turn (user request 2026-11-05): a skirted run ending where the next one starts (its wall's
   // end on the other wall's line) — both boards cut through their thickness there (cornerCuts below); the next one going
   // on at the same height starts without a riser piece
-  const skirted = config.skirtingEnabled ? runs.filter((r) => r.walled && r.pieces.length) : [];
+  const skirted = runs.filter((r) => r.walled && r.pieces.length && skirtedSide(config, r.key));
   const endOf = (r) => runPoint(r, r.pieces[r.pieces.length - 1].s1);
   const startOf = (r) => runPoint(r, r.pieces[0].s0);
   const joins = [];
@@ -144,11 +145,12 @@ export function buildFinishBoards(concrete, config) {
     const { pieces } = run;
     if (!pieces.length) continue;
     const out = runOutward(run);
-    if (run.walled && config.skirtingEnabled && config.skirtingStyle === 'stepped') {
+    const skirt = run.walled && skirtedSide(config, run.key);
+    if (skirt && config.skirtingStyle === 'stepped') {
       // stepped: horizontal + vertical pieces mitred at 45°, notched for the noses (steppedSkirtingParts)
       const parts = steppedSkirtingParts(run, concrete, config, { joinedStart: joinedStart.has(run) });
       skirting.push({ id: `skirting-${run.id}`, kind: 'skirting', key: run.key, polygon: null, parts, origin: runPoint(run, 0), dir: run.frame.f, normal: { x: -out.x, y: -out.y }, thicknessMm: config.skirtingThicknessMm, lengthMm: parts.reduce((s, p) => s + p.lengthMm, 0), depthMm: config.skirtingHeightMm, style: 'stepped' });
-    } else if (run.walled && config.skirtingEnabled) {
+    } else if (skirt) {
       // the bottom cut to the finished treads and risers (a run beginning on a landing starts at its top)
       const bottom = [];
       let prev = pieces[0].flat || joinedStart.has(run) || pieces[0].cutStart ? pieces[0].top : pieces[0].below;

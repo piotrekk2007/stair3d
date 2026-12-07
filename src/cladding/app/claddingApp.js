@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import GUI from 'lil-gui';
 import './cladding.css';
+import { skirtedSide } from '../schema.js';
 import { createDefaultCladdingConfig, sanitizeCladdingConfig, LANDING_TURNS, LANDING_TURN_LABELS, WINDER_TURN_LABELS, WALL_TYPE_LABELS } from '../schema.js';
 import { buildCladdingStair } from '../buildCladdingStair.js';
 import { expandSequence, signedOnZoneLine } from '../concreteModel.js';
@@ -1123,10 +1124,12 @@ export function mountCladdingApp(rootEl, host = {}) {
       const floor = atExit ? ` <label class="clad-range-wrap" title="Balustrada przechodzi za ostatni stopień, ostatni słup stoi na podłodze piętra (na nosku antresoli)"><input type="checkbox" data-floor-side="${f}:${side}" ${c.railingEndOnFloorSides?.[f]?.[side] ? 'checked' : ''} /> ostatni słup na podłodze</label>` : '';
       return `<div class="clad-rail-side">${box('railingSides', f, side)} ${infill} ${pieces} ${add}${floor}</div>`;
     };
+    // the skirting per walled side (user request 2026-12-07 — „listwa po lewej stronie przy ścianie”)
+    const skirtBox = (f, side) => `<label><input type="checkbox" data-skirt-side="${f}:${side}" ${has(f, side, true) && skirtedSide(c, { flight: f, side }) ? 'checked' : ''} ${!has(f, side, true) ? 'disabled title="tylko przy ścianie"' : ''}/> ${side === 'left' ? 'L' : 'P'}</label>`;
     sidesEl.innerHTML =
-      `<table class="clad-table"><thead><tr><th></th><th>wanga obiciowa</th><th>balustrada</th><th>poręcz przyścienna</th></tr></thead><tbody>` +
-      Array.from({ length: n }, (_, f) => `<tr><td>Bieg ${f + 1}</td><td>${box('coverStringers', f, 'left')} ${box('coverStringers', f, 'right')}</td><td>${railCell(f, 'left')}${railCell(f, 'right')}</td><td>${box('wallRails', f, 'left', true)} ${box('wallRails', f, 'right', true)}</td></tr>`).join('') +
-      `</tbody></table><div class="clad-hint">L / P = strona lewa / prawa patrząc w górę biegu. Przy ścianie — listwa przyścienna (włącz ją w „Wykończenie → Listwy i wangi obiciowe”) i poręcz przyścienna na uchwytach (ustawienia w „Poręcz przyścienna”).</div>`;
+      `<table class="clad-table"><thead><tr><th></th><th>wanga obiciowa</th><th>balustrada</th><th>poręcz przyścienna</th><th>listwa</th></tr></thead><tbody>` +
+      Array.from({ length: n }, (_, f) => `<tr><td>Bieg ${f + 1}</td><td>${box('coverStringers', f, 'left')} ${box('coverStringers', f, 'right')}</td><td>${railCell(f, 'left')}${railCell(f, 'right')}</td><td>${box('wallRails', f, 'left', true)} ${box('wallRails', f, 'right', true)}</td><td>${skirtBox(f, 'left')} ${skirtBox(f, 'right')}</td></tr>`).join('') +
+      `</tbody></table><div class="clad-hint">L / P = strona lewa / prawa patrząc w górę biegu. Przy ścianie — listwa przyścienna (jej wymiary i rodzaj w „Wykończenie → Listwy i wangi obiciowe”) i poręcz przyścienna na uchwytach (ustawienia w „Poręcz przyścienna”).</div>`;
   }
   // a side's balustrade pieces (railingRangeSides[f][side] = [{from?, to?}, …]) edited as a list
   function editRanges(f, side, edit) {
@@ -1171,7 +1174,21 @@ export function mountCladdingApp(rootEl, host = {}) {
     }
   });
   sidesEl.addEventListener('change', (ev) => {
-    const { infillSide, rangeSide, rangeF, rangeI, floorSide } = ev.target.dataset;
+    const { infillSide, rangeSide, rangeF, rangeI, floorSide, skirtSide } = ev.target.dataset;
+    if (skirtSide) {
+      // (from „every walled side” to a list: the sides that had it keep it, this one switched)
+      const [f, side] = skirtSide.split(':');
+      change((c) => {
+        const runs = state.built?.sideRuns || [];
+        const all = {};
+        if (!c.skirtingSides && c.skirtingEnabled) for (const r of runs) if (r.walled) (all[r.key.flight] ||= {})[r.key.side] = true;
+        for (const [k, v] of Object.entries(c.skirtingSides || {})) all[k] = { ...(all[k] || {}), ...v };
+        all[f] = { ...(all[f] || {}), [side]: ev.target.checked };
+        c.skirtingSides = all;
+        if (ev.target.checked) c.skirtingEnabled = true;
+      });
+      return;
+    }
     if (floorSide) {
       const [f, side] = floorSide.split(':');
       change((c) => {

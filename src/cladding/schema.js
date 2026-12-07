@@ -97,6 +97,9 @@ export function createDefaultCladdingConfig() {
     // the skirting board on every walled side: its bottom cut to the treads, its top raked (parallel to the noses) or
     // stepped
     skirtingEnabled: false,
+    // on which walled sides (user request 2026-12-07 — „listwa po lewej stronie przy ścianie”): null = every walled
+    // side, else {[flight]: {left, right}} — `skirtedSide`
+    skirtingSides: null,
     skirtingStyle: 'raked', // 'raked' | 'stepped'
     skirtingHeightMm: 80, // above the noses (vertical)
     skirtingThicknessMm: 15,
@@ -339,6 +342,12 @@ function sanitizePostEdits(raw) {
 //   above: beside the stair, from the stair's concrete (its soffit) up to the slab / a height over the noses — nothing
 //   under the flight (user request 2026-11-05); under: under the flight's edge, floor to the soffit (the side above open)
 // the decorative posts' tops (user request 2026-11-05: also rounded / turned, or none)
+/** Does a walled side (a side run's key {flight, side}) carry the skirting board? */
+export function skirtedSide(config, key) {
+  if (!config.skirtingEnabled || !key) return false;
+  return config.skirtingSides ? !!config.skirtingSides[key.flight]?.[key.side] : true;
+}
+
 export const POST_CAPS = Object.freeze(['flat', 'pyramid', 'ball', 'round', 'none']);
 export const POST_CAP_LABELS = Object.freeze({ flat: 'płaska', pyramid: 'piramidka', ball: 'kula', round: 'zaoblona (toczona)', none: 'bez czapki' });
 export const WALL_TYPES = Object.freeze(['full', 'low', 'above', 'under']);
@@ -487,6 +496,7 @@ export function sanitizeCladdingConfig(raw) {
     edgeProfile: ['square', 'chamfer', 'round', 'bullnose'].includes(c.edgeProfile) ? c.edgeProfile : 'round',
     edgeProfileMm: num(c.edgeProfileMm, d.edgeProfileMm, 0, 30),
     skirtingEnabled: !!c.skirtingEnabled,
+    skirtingSides: c.skirtingSides && typeof c.skirtingSides === 'object' ? sanitizeWalls(c.skirtingSides) : null,
     skirtingStyle: c.skirtingStyle === 'stepped' ? 'stepped' : 'raked',
     skirtingHeightMm: num(c.skirtingHeightMm, d.skirtingHeightMm, 20, 300),
     skirtingThicknessMm: num(c.skirtingThicknessMm, d.skirtingThicknessMm, 5, 60),

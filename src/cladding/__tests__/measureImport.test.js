@@ -142,3 +142,28 @@ test('the default balustrade post: 70 × 70, a straight top, no grooves', () => 
   const c = createDefaultCladdingConfig();
   assert.deepEqual([c.postSizeMm, c.postCap, c.postGrooves], [70, 'none', 0]);
 });
+
+// user report 2026-12-07: „Listwa schodowa 11x70 - po lewej stronie przy ścianie” was not recognised
+test('the skirting board from the sheet: 11 × 70 on the left walls only; the per-side switch in the model', () => {
+  const sheet = `Schody bez podstopnic, skręcają w prawo 180 stopni.
+Stopnie proste 40x310x1020 - L - 8 szt.
+Stopnie zabiegowe 4 szt.
+Stopnie proste 40x310x1000 - CZ - 4 szt.
+Listwa schodowa 11x70 - po lewej stronie przy ścianie.`;
+  const p = parseMeasureText(sheet);
+  assert.deepEqual(p.lines.filter((l) => l.kind === 'unknown'), []);
+  assert.deepEqual(p.skirting, [{ thicknessMm: 11, heightMm: 70, side: 'left', flight: null, style: null, lengthM: null }]);
+  const r = importMeasure(p, createDefaultCladdingConfig());
+  const c = r.config;
+  assert.deepEqual([c.skirtingEnabled, c.skirtingThicknessMm, c.skirtingHeightMm, c.skirtingStyle], [true, 11, 70, 'stepped']);
+  const b = buildCladdingStair(c);
+  // only on the left walls: flight 2 (CZ — walls both sides) and the winders' outer side; never on a right wall
+  const where = new Set(b.finish.skirting.map((x) => `${x.key.flight}-${x.key.side}`));
+  assert.ok(where.size > 0 && [...where].every((k) => k.endsWith('-left')), [...where].join());
+  assert.ok(b.sideRuns.some((x) => x.walled && x.key.side === 'right'), 'right walls exist — and carry none');
+  const row = compareWithSheet(r.sheet, b).find((x) => x.label === 'Listwa przyścienna');
+  assert.equal(row.ok, true);
+  // the older projects: no list = every walled side
+  const all = buildCladdingStair({ ...c, skirtingSides: null });
+  assert.ok(all.finish.skirting.some((x) => x.key.side === 'right'));
+});

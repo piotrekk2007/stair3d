@@ -14,7 +14,9 @@
 //   - the balustrade on the open sides, its posts / handrail / balusters as listed, the balusters per tread and the
 //     posts added between the ends so the counts come near the sheet's; a sentence „balustrada na 1 biegu: harfa …”
 //     puts it on that flight's open side(s) (or the side named) with that infill, „poręcz na ścianie z prawej” a wall
-//     handrail on that walled side (user report 2026-12-07).
+//     handrail on that walled side (user report 2026-12-07);
+//   - „listwa schodowa 11x70 - po lewej stronie przy ścianie”: the skirting on that side's walls (every flight, or the
+//     one named), 11 thick, 70 high; a narrow strip (≤ 100) laid stepped unless the sheet says „skośna”.
 
 import { sanitizeCladdingConfig } from '../schema.js';
 import { buildCladdingStair } from '../buildCladdingStair.js';
@@ -139,8 +141,24 @@ export function importMeasure(parsed, base) {
       }
     }
   }
+  // the skirting boards: on the walled sides named (every flight, or the one named)
+  const sk = parsed.skirting || [];
+  let skirting = {};
+  if (sk.length) {
+    const sides = {};
+    const allFlights = [...new Set([...flights, ...items.filter((x) => x.kind === 'winders').flatMap((x) => [x.flight, x.flight + 1])])];
+    for (const x of sk) {
+      for (const f of x.flight !== null ? [x.flight] : allFlights) for (const side of x.side ? [x.side] : ['left', 'right']) (sides[f] ||= {})[side] = true;
+      if (x.side && !Object.values(flightSides).some((fs) => fs.wall.has(x.side))) notes.push(`Listwa ${x.side === 'left' ? 'po lewej' : 'po prawej'}: po tej stronie żaden bieg nie ma ściany (typ stopni) — listwa stoi tylko przy ścianie.`);
+    }
+    const first = sk.find((x) => x.thicknessMm) || {};
+    const style = sk.find((x) => x.style)?.style ?? (first.heightMm && first.heightMm <= 100 ? 'stepped' : base.skirtingStyle);
+    if (!sk.some((x) => x.style) && style === 'stepped') notes.push(`Listwa ${first.thicknessMm}×${first.heightMm}: wąska — przyjęto schodkową (kawałki poziome i pionowe); napisz „skośna”, jeśli ma iść ukośnie nad noskami.`);
+    skirting = { skirtingEnabled: true, skirtingSides: sides, skirtingStyle: style, ...(first.thicknessMm ? { skirtingThicknessMm: first.thicknessMm } : {}), ...(first.heightMm ? { skirtingHeightMm: first.heightMm } : {}) };
+  }
   const b = parsed.balusters;
   const patch = {
+    ...skirting,
     sequence,
     stepOverrides: {},
     exitRiseMm: null,
@@ -245,6 +263,12 @@ export function compareWithSheet(sheet, built) {
   if (p.handrail?.lengthMm) {
     const have = sections.reduce((n, s) => n + (s.lengthMm || 0), 0);
     add('Poręcz', `${p.handrail.lengthMm * (p.handrail.count || 1)} mm`, `${r0(have)} mm`, Math.abs(have - p.handrail.lengthMm * (p.handrail.count || 1)) <= 100);
+  }
+  if (p.skirting?.length) {
+    const have = (built.finish?.skirting || []).reduce((n, x) => n + (x.lengthMm || 0), 0);
+    const want = p.skirting.reduce((n, x) => n + (x.lengthM || 0), 0);
+    const where = [...new Set((built.finish?.skirting || []).map((x) => `bieg ${x.key.flight + 1} ${x.key.side === 'left' ? 'L' : 'P'}`))].join(', ');
+    add('Listwa przyścienna', `${p.skirting.map((x) => `${x.thicknessMm ?? '?'}×${x.heightMm ?? '?'}${x.side ? (x.side === 'left' ? ' po lewej' : ' po prawej') : ''}`).join(', ')}${want ? `, ${want} mb` : ''}`, have ? `${(have / 1000).toFixed(2).replace('.', ',')} mb (${where})` : 'brak', have > 0 && (!want || Math.abs(have / 1000 - want) <= 0.5));
   }
   if (p.balusters?.count) {
     const have = sections.reduce((n, s) => n + s.balusters.length + (s.metalBalusters?.length || 0), 0);

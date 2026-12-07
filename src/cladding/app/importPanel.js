@@ -20,7 +20,7 @@ Nosek na wyjściu 2000 mm
 Słupy dąb 3 szt. 70x70 mm
 Poręcz 70x40 - dł. 2200 - 1 szt.
 Tralki fi20 metal, czarne - 14 szt.`;
-const KIND_LABELS = { header: 'opis', steps: 'stopnie', winders: 'zabiegi', landing: 'podest', risers: 'podstopnice', nosing: 'nosek', posts: 'słupy', handrail: 'poręcz', balusters: 'tralki', railing: 'balustrada', wallrail: 'poręcz przyścienna', note: 'pominięte', unknown: '?' };
+const KIND_LABELS = { header: 'opis', steps: 'stopnie', winders: 'zabiegi', landing: 'podest', risers: 'podstopnice', nosing: 'nosek', posts: 'słupy', handrail: 'poręcz', balusters: 'tralki', railing: 'balustrada', wallrail: 'poręcz przyścienna', skirting: 'listwa', note: 'pominięte', unknown: '?' };
 
 /**
  * @param {{getConfig: () => object, getBuilt: () => object|null, onApply: (r: {config, appearance}) => void}} o
