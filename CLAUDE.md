@@ -618,7 +618,7 @@ balustrade with decorative posts and the antresola (`balustradeModel.js`), all p
 bowed, bent riser, support block) and the treads' edge profiles (chamfer / round / bullnose, lofted) — `starterProfile.js`.
 Stage 6 part 1 built: the price list shared with the self-supporting takeoff (`quote/labour.js` priceList /
 boardPricing, the same „cały cennik” file) + the module's labour, the offer (`quote/claddingOffer.js` → the shared
-`offer/offerDocument.js`), the internal estimate; the offer's classic / modern style (shared `offer/offerDocumentModern.js`, hook). Walls per flight side by type (full / above the steps
+`offer/offerDocument.js`; the material and the installation ± % each on its own — `materialAdjustPct` / `labourAdjustPct`, user request 2026-12-07), the internal estimate; the offer's classic / modern style (shared `offer/offerDocumentModern.js`, hook). Walls per flight side by type (full / above the steps
 to a height / under the flight) and the wall between flights set apart (`sideWallsModel.js`); a wall under a flight walls
 the side of the flight beside it on the same line where that flight is lower (a U with the flights touching — skirting,
 no side nosing; `surroundingsModel.js facingWalls`, user report 2026-12-07). The balustrade's types

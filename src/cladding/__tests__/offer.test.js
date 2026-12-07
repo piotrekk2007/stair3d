@@ -109,3 +109,28 @@ test('the offer: groups of goods (material) and the installation in groups, apar
   assert.ok(edited.lines.some((l) => l.label === 'Montaż balustrady dębowej'));
   near(edited.totals.net, q.totals.net * 0.9, 'the discount');
 });
+
+// user request 2026-12-07: a few percent added to / taken off the material and the installation, each on its own
+test('the material and the installation adjusted separately (± %), inside the lines, before the discount; extras untouched', () => {
+  const q = buildCladdingQuote(built(), { ...priced(), withInstallation: true });
+  assert.ok(q.totals.materialNet > 0 && q.totals.labourNet > 0);
+  const base = sanitizeCladdingOffer({ mode: 'split' });
+  const adj = sanitizeCladdingOffer({ mode: 'split', materialAdjustPct: 10, labourAdjustPct: -5, extras: [{ label: 'Dojazd', qty: 1, unit: 'kpl', unitNet: 200 }] });
+  const o = buildCladdingOffer(q, adj);
+  near(o.lines.find((l) => l.id === 'material').net, q.totals.materialNet * 1.1, 'material +10 %');
+  near(o.lines.find((l) => l.id === 'installation').net, q.totals.labourNet * 0.95, 'installation −5 %');
+  near(o.lines.find((l) => l.extra).net, 200, 'the extra row as typed');
+  // every mode sums to the same: material × 1.1 + labour × 0.95 (+ the extra)
+  const want = q.totals.materialNet * 1.1 + q.totals.labourNet * 0.95 + 200;
+  for (const mode of ['groups', 'detailed', 'groups-split']) {
+    const t = buildCladdingOffer(q, { ...adj, mode }).totals.net;
+    assert.ok(Math.abs(t - want) < 0.5, `${mode}: ${t} vs ${want}`);
+  }
+  // the discount after the adjustment
+  near(buildCladdingOffer(q, { ...adj, extras: [], discountPct: 10 }).totals.net, (q.totals.materialNet * 1.1 + q.totals.labourNet * 0.95) * 0.9, 'then −10 %');
+  // nothing set = as before; the range kept
+  near(buildCladdingOffer(q, base).totals.net, q.totals.net, 'no adjustment');
+  assert.deepEqual([sanitizeCladdingOffer({ materialAdjustPct: -90 }).materialAdjustPct, sanitizeCladdingOffer({ labourAdjustPct: 500 }).labourAdjustPct], [-50, 100]);
+  // saved with the project
+  assert.equal(sanitizeCladdingOffer(JSON.parse(JSON.stringify(adj))).labourAdjustPct, -5);
+});

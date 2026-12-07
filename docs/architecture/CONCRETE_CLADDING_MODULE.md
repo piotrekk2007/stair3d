@@ -388,8 +388,11 @@ purple), the clash findings (`REFERENCE-STAIR-HEADROOM`) in the module's list. T
   podstopnic” (straight / starter / winder treads, risers, noses), „Profilowanie krawędzi stopni”, „Montaż podestów”,
   „Listwowanie (listwy i wangi obiciowe)”, „Montaż balustrady”, „Montaż oświetlenia LED”, „Pomiar i transport”; lines
   `kind` material / installation, ids `mat:<group>` / `lab:<group>`; another stair's lines count as material), a
-  line renamed or left out (`lineEdits`), extra rows, a discount spread over the quote's lines (not the extras, no line
-  of its own), the quote's VAT; `claddingFacts` (the stair's parameters, the comfort table with the self-supporting
+  line renamed or left out (`lineEdits`), extra rows, a markup / cut of the material and of the installation each on
+  its own (`materialAdjustPct` / `labourAdjustPct`, −50…+100 %, user request 2026-12-07: every quote line's material and
+  labour parts scaled first — a line with neither counts as material —, so every mode sums the same; the Kosztorys tab
+  and the internal estimate keep the unadjusted prices; zero for a linked floor's own offer), then a discount spread
+  over the quote's lines (not the extras, no line of its own), the quote's VAT; `claddingFacts` (the stair's parameters, the comfort table with the self-supporting
   offer's requirements); printed by the SHARED `offer/offerDocument.js buildOfferHTML` (the same look) through
   `app/printHtml.js` — the 3D picture (`sceneApi.renderViewImage`, iso), the plan without editing aids
   (`clientView`), the company data from the same browser setting (`stair3d.company`) and the presentation logo;

@@ -22,7 +22,7 @@ export function claddingFloorOfferPart(file, { quoteSettings = null, priceList =
   const quote = buildCladdingQuote(built, qs);
   // (`ownOffer`: another kind of stair offering — the floor as ITS OWN offer would show it: its lines' mode, names,
   // hidden rows and extra items; the discount left to the offering project)
-  const offerSettings = ownOffer ? { ...parsed.offer, discountPct: 0 } : { ...createDefaultCladdingOffer(), mode: 'groups' };
+  const offerSettings = ownOffer ? { ...parsed.offer, discountPct: 0, materialAdjustPct: 0, labourAdjustPct: 0 } : { ...createDefaultCladdingOffer(), mode: 'groups' };
   const lines = buildCladdingOffer(quote, offerSettings).lines.map((l) => ({ kind: 'extra', label: l.label, detail: l.detail || '', qty: l.extra ? l.qty : null, unit: l.extra ? l.unit : '', net: l.net }));
   return { built, quote, facts: claddingFacts(built, qs), planSvg: renderCladdingPlanSVG(built, { clientView: true }), lines };
 }

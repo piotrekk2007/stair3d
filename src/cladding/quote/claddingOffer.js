@@ -35,6 +35,11 @@ export function createDefaultCladdingOffer() {
     validityDays: 30,
     notes: '',
     discountPct: 0,
+    // a markup (+) or a cut (−) of the material and of the installation, each on its own (user request 2026-12-07 —
+    // "dodać lub odjąć kilka procent osobno do montażu, osobno do materiału"): inside the lines' prices, before the
+    // discount; the extra rows untouched
+    materialAdjustPct: 0,
+    labourAdjustPct: 0,
     // group / line id → {label?, hidden?}
     lineEdits: {},
     extras: [], // [{id, label, qty, unit, unitNet}]
@@ -52,6 +57,10 @@ export function createDefaultCladdingOffer() {
     includeLinkedFloor: false, // the linked floor counted into this offer (user request 2026-11-07)
   };
 }
+
+/** The material / installation adjustment's range [%]. */
+export const ADJUST_MIN_PCT = -50;
+export const ADJUST_MAX_PCT = 100;
 
 const num = (v, d = 0) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
 const str = (v) => (typeof v === 'string' ? v : '');
@@ -75,6 +84,8 @@ export function sanitizeCladdingOffer(raw) {
     notes: str(s.notes),
     intro: str(s.intro),
     discountPct: Math.min(100, Math.max(0, num(s.discountPct))),
+    materialAdjustPct: Math.min(ADJUST_MAX_PCT, Math.max(ADJUST_MIN_PCT, num(s.materialAdjustPct))),
+    labourAdjustPct: Math.min(ADJUST_MAX_PCT, Math.max(ADJUST_MIN_PCT, num(s.labourAdjustPct))),
     lineEdits: edits,
     extras: (Array.isArray(s.extras) ? s.extras : []).filter((x) => x && typeof x === 'object').map((x, i) => ({ id: str(x.id) || `extra-${i}`, label: str(x.label) || 'Pozycja', qty: Math.max(0, num(x.qty, 1)), unit: str(x.unit) || 'szt.', unitNet: Math.max(0, num(x.unitNet)) })),
     showComfort: s.showComfort !== false,
@@ -124,8 +135,26 @@ export function quoteFromOfferLines(lines, vatPct) {
   return { lines: q, totals: { materialNet: net, labourNet: 0, net, vatPct, vat: round2((net * vatPct) / 100), gross: round2(net + (net * vatPct) / 100) }, unpriced: 0 };
 }
 
+/** A quote line's material and labour parts (a line with neither — another stair's offer line — is material). */
+function partsOf(l) {
+  const labour = l.labour?.value ?? 0;
+  return { material: l.total - labour, labour };
+}
+
 export function buildCladdingOffer(quote, offer) {
   const k = 1 - offer.discountPct / 100;
+  // the material / installation adjustments: every quote line's parts scaled before anything is summed
+  const km = 1 + (offer.materialAdjustPct || 0) / 100;
+  const kl = 1 + (offer.labourAdjustPct || 0) / 100;
+  if (km !== 1 || kl !== 1) {
+    const lines = quote.lines.map((l) => {
+      const p = partsOf(l);
+      return { ...l, total: round2(p.material * km + p.labour * kl), material: l.material ? { ...l.material, value: l.material.value === null ? null : round2(l.material.value * km) } : l.material, labour: l.labour ? { ...l.labour, value: l.labour.value === null ? null : round2(l.labour.value * kl) } : l.labour };
+    });
+    const materialNet = round2(quote.totals.materialNet * km);
+    const labourNet = round2(quote.totals.labourNet * kl);
+    quote = { ...quote, lines, totals: { ...quote.totals, materialNet, labourNet, net: round2(materialNet + labourNet) } };
+  }
   let rows;
   if (offer.mode === 'detailed') {
     rows = quote.lines.map((l) => ({ id: l.id, label: l.name, detail: l.dims, qty: l.qty, unit: l.unit, net: l.total }));
