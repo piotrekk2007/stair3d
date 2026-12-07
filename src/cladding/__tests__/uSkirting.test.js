@@ -91,3 +91,32 @@ test('every skirting / cover-stringer mesh faces outward (a positive signed volu
   );
   assert.deepEqual(withRails.balustrade.wallRails.map((w) => w.id).sort(), ['wall-rail-0-right', 'wall-rail-1-right']);
 });
+
+// user report 2026-12-07 (a U turning left, the flights touching, the upper flight's inner side walled UNDER it): the
+// lower flight's inner side runs along that wall's face — it is a walled side (skirting, no side nosing), the upper
+// flight's inner side above the wall stays open
+for (const turn of ['u-left', 'u-right'])
+  test(`a U stair (${turn}) with no gap: the wall under the upper flight walls the lower flight's inner side`, () => {
+    const inner = turn === 'u-left' ? 'left' : 'right';
+    const cfg = (wallFlight) =>
+      sanitizeCladdingConfig({
+        ...createDefaultCladdingConfig(),
+        sequence: [steps(7), { kind: 'landing', riseMm: 180, depthMm: 1000, turn, gapMm: 0 }, steps(7)],
+        wallList: [{ id: 'u', flight: wallFlight, side: inner, type: 'under', from: null, to: null }],
+        skirtingEnabled: true,
+        skirtingStyle: 'stepped',
+        sideNosingLeft: true,
+        sideNosingRight: true,
+      });
+    const b = buildCladdingStair(cfg(1));
+    const runs = (flight) => b.sideRuns.filter((r) => r.key.flight === flight && r.key.side === inner && r.pieces.length);
+    assert.ok(runs(0).length && runs(0).every((r) => r.walled), 'the lower flight\'s inner side is walled');
+    assert.ok(runs(1).every((r) => !r.walled), 'the upper flight\'s inner side (above its own wall) stays open');
+    assert.ok(b.finish.skirting.some((k) => k.key.flight === 0 && k.key.side === inner), 'the skirting along it');
+    // (no side nosing against the wall)
+    const lower = b.cladding.treads.filter((t) => b.concrete.elements.find((e) => e.index === t.index)?.flight === 0 && b.concrete.elements.find((e) => e.index === t.index)?.kind === 'step');
+    assert.ok(lower.length && lower.every((t) => t.nosing[`${inner}Mm`] === 0), JSON.stringify(lower[0]?.nosing));
+    // the wall under the LOWER flight is below the upper one's treads: nothing walled there
+    const c = buildCladdingStair(cfg(0));
+    assert.ok(c.sideRuns.filter((r) => r.key.flight === 1 && r.key.side === inner).every((r) => !r.walled));
+  });

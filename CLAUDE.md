@@ -619,7 +619,9 @@ bowed, bent riser, support block) and the treads' edge profiles (chamfer / round
 Stage 6 part 1 built: the price list shared with the self-supporting takeoff (`quote/labour.js` priceList /
 boardPricing, the same „cały cennik” file) + the module's labour, the offer (`quote/claddingOffer.js` → the shared
 `offer/offerDocument.js`), the internal estimate; the offer's classic / modern style (shared `offer/offerDocumentModern.js`, hook). Walls per flight side by type (full / above the steps
-to a height / under the flight) and the wall between flights set apart (`sideWallsModel.js`). The balustrade's types
+to a height / under the flight) and the wall between flights set apart (`sideWallsModel.js`); a wall under a flight walls
+the side of the flight beside it on the same line where that flight is lower (a U with the flights touching — skirting,
+no side nosing; `surroundingsModel.js facingWalls`, user report 2026-12-07). The balustrade's types
 (balusters square / round, glass between posts, glass on the concrete's side), posts by hand, the antresola per edge and
 the opening drawn by hand (plan edit modes „▮ Słupy” / „▭ Otwór i antresola”). Colours per element group through the
 shared `scene/appearance.js` (saved in the project file, not in undo) and LED lighting under the noses / in the skirting

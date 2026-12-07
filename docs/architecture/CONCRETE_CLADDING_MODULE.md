@@ -404,7 +404,12 @@ purple), the clash findings (`REFERENCE-STAIR-HEADROOM`) in the module's list. T
   floor to the slab — surroundingsModel.js `buildWalls`, unchanged), `low` + `heightAboveMm` (beside the stair, its top
   raked that far over the noses, 0 = up to the slab), `under` (under the flight's edge, its thickness under the stair,
   floor to the concrete's soffit — the side above stays OPEN: nosing, cover stringer, balustrade allowed). `wallOn(key)`;
-  `edgeHasWall` = full / low / gap (no side nosing, the skirting there).
+  `edgeHasWall` = full / low / gap / facing (no side nosing, the skirting there). An `under` wall is a wall BESIDE the
+  flight next to it on the same line (user report 2026-12-07 — a U with the flights touching, the upper flight's inner
+  side walled under it: the lower flight's inner side runs along its face): `surroundingsModel.js facingWalls` (in
+  `resolveWalls`) gives that stretch a derived entry `{type: 'facing', facing: <wall id>}` in the other flight's frame
+  where its side cell lies on the wall's line, on the other side, and lower (its tread top under the walled element's
+  bottom) — walled, drawn by nobody; the user's own wall on that side wins.
 - The wall between flights set apart: a U landing with `gapMm > 0` and `gapWall` (+ `gapWallTop` slab / nose,
   `gapWallAboveMm`): the landing element records its `gap` (`concreteModel.js`), `sideWallsModel.js withGapWalls` walls
   both flights' facing sides (`{type: 'gap'}` — the config the cladding, skirting and balustrade read; the user's own

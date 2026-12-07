@@ -109,6 +109,68 @@ export function flightFrames(concrete) {
 const sAlong = (frame, p) => (p.x - frame.o.x) * frame.f.x + (p.y - frame.o.y) * frame.f.y;
 
 /**
+ * A wall UNDER a flight (`type: 'under'`) is a wall beside the flight next to it on the same line (user report
+ * 2026-12-07: a U turning left with the flights touching, the upper flight's inner side walled under it — the lower
+ * flight's inner side runs along that wall's face and got no skirting). Where another flight's side cell lies on the
+ * wall's line, on the other side of it and lower (its tread top under the walled element's bottom), that stretch gets a
+ * derived entry `{type: 'facing', facing: <wall id>}` in that flight's frame: walled (the skirting, no side nosing /
+ * cover stringer), drawn by nobody (the wall itself is the 'under' one). Merged per (flight, side).
+ */
+function facingWalls(entries, cells, frames) {
+  const centre = (e) => {
+    const pts = e.outline || [];
+    return { x: pts.reduce((s, p) => s + p.x, 0) / (pts.length || 1), y: pts.reduce((s, p) => s + p.y, 0) / (pts.length || 1) };
+  };
+  const found = new Map(); // `${flight}|${side}` → {flight, side, facing, spans: [[sA, sB]]}
+  for (const w of entries) {
+    if (w.type !== 'under') continue;
+    const mine = cells.filter((c) => c.flight === w.flight && c.side === w.side && c.s1 - c.s0 > 1 && c.s1 > w.sA + 1e-6 && c.s0 < w.sB - 1e-6);
+    for (const m of mine) {
+      const len = Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y);
+      if (len < 1) continue;
+      const d = { x: (m.b.x - m.a.x) / len, y: (m.b.y - m.a.y) / len };
+      const off = (p) => (p.x - m.a.x) * d.y - (p.y - m.a.y) * d.x; // signed distance from the wall's line
+      const at = (p) => (p.x - m.a.x) * d.x + (p.y - m.a.y) * d.y; // along it
+      // (only the part of this cell inside the wall's stretch)
+      const fm = frames.get(m.flight);
+      const sm = (p) => (p.x - fm.o.x) * fm.f.x + (p.y - fm.o.y) * fm.f.y;
+      const tOf = (s) => (s - sm(m.a)) / ((sm(m.b) - sm(m.a)) || 1);
+      const lo = Math.max(0, Math.min(tOf(w.sA), tOf(w.sB))) * len;
+      const hi = Math.min(1, Math.max(tOf(w.sA), tOf(w.sB))) * len;
+      if (hi - lo < 1) continue;
+      const mineSide = Math.sign(off(centre(m.element)));
+      for (const c of cells) {
+        if (c.flight === w.flight || c.s1 - c.s0 <= 1) continue;
+        if (Math.abs(off(c.a)) > 1 || Math.abs(off(c.b)) > 1) continue;
+        if (Math.sign(off(centre(c.element))) !== -mineSide) continue;
+        if (!(m.element.bottomZ > c.element.topZ)) continue;
+        const a0 = Math.max(lo, Math.min(at(c.a), at(c.b)));
+        const a1 = Math.min(hi, Math.max(at(c.a), at(c.b)));
+        if (a1 - a0 < 1) continue;
+        const fc = frames.get(c.flight);
+        if (!fc) continue;
+        const sc = (t) => (m.a.x + d.x * t - fc.o.x) * fc.f.x + (m.a.y + d.y * t - fc.o.y) * fc.f.y;
+        const k = `${c.flight}|${c.side}`;
+        if (!found.has(k)) found.set(k, { flight: c.flight, side: c.side, facing: w.id, spans: [] });
+        found.get(k).spans.push([Math.min(sc(a0), sc(a1)), Math.max(sc(a0), sc(a1))]);
+      }
+    }
+  }
+  const out = [];
+  for (const f of found.values()) {
+    const spans = f.spans.sort((x, y) => x[0] - y[0]);
+    const merged = [];
+    for (const s of spans) {
+      const last = merged[merged.length - 1];
+      if (last && s[0] <= last[1] + 1) last[1] = Math.max(last[1], s[1]);
+      else merged.push([...s]);
+    }
+    merged.forEach(([sA, sB], k) => out.push({ id: `facing-${f.facing}-${f.flight}-${f.side}${k ? `-${k}` : ''}`, flight: f.flight, side: f.side, type: 'facing', facing: f.facing, from: null, to: null, sA, sB }));
+  }
+  return out;
+}
+
+/**
  * The walls placed along their sides (user request 2026-11-05 — a wall ending part-way along a step): every list entry
  * gets its stretch [sA, sB] in mm along its flight's frame — `from` / `to` steps (their side's first / last point) +
  * `fromOffsetMm` / `toOffsetMm` (+ = on up the flight), open ends ±∞ —, and `spansOf(element, edge)` splits an edge where
@@ -127,11 +189,11 @@ export function resolveWalls(concrete, config) {
       if (!frame) continue;
       const sa = sAlong(frame, edge.a);
       const sb = sAlong(frame, edge.b);
-      cells.push({ index: e.index, flight: key.flight, side: key.side, s0: Math.min(sa, sb), s1: Math.max(sa, sb) });
+      cells.push({ index: e.index, flight: key.flight, side: key.side, s0: Math.min(sa, sb), s1: Math.max(sa, sb), a: edge.a, b: edge.b, element: e });
     }
   }
   const sideCells = (w) => cells.filter((c) => c.flight === w.flight && c.side === w.side && c.s1 - c.s0 > 1);
-  const entries = wallsOf(config).map((w) => {
+  const own = wallsOf(config).map((w) => {
     const mine = sideCells(w);
     let sA = -Infinity;
     let sB = Infinity;
@@ -147,6 +209,8 @@ export function resolveWalls(concrete, config) {
     }
     return { ...w, sA, sB };
   });
+  // (the walls under a flight facing the flight beside them first — the user's own wall on that side wins)
+  const entries = [...facingWalls(own, cells, frames), ...own];
   const memo = new WeakMap();
   const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
   function spansOf(element, edge) {
