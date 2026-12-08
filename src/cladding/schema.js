@@ -82,6 +82,7 @@ export function createDefaultCladdingConfig() {
     openingTrimBoardThicknessMm: null, // null = the top floor finish (else 15)
     openingTrimBoardDepthMm: null, // onto the floor (null = as the antresola nosing's `exitNosingDepthMm`)
     exitNosingDepthMm: 120, // onto the slab, past the last back edge (ASSUMPTION)
+    exitNosingFullEdge: false, // the antresola nosing along the opening's whole exit edge, not only the stair's width (user request 2026-12-08)
     // the slab above and its opening (drawing): the opening = the treads that need it for the headroom
     showSlab: true,
     slabThicknessMm: 220, // the raw slab (ASSUMPTION)
@@ -491,6 +492,7 @@ export function sanitizeCladdingConfig(raw) {
     openingTrimBoardThicknessMm: c.openingTrimBoardThicknessMm === null || c.openingTrimBoardThicknessMm === undefined || c.openingTrimBoardThicknessMm === '' ? null : num(c.openingTrimBoardThicknessMm, 15, 3, 100),
     openingTrimBoardDepthMm: c.openingTrimBoardDepthMm === null || c.openingTrimBoardDepthMm === undefined || c.openingTrimBoardDepthMm === '' ? null : num(c.openingTrimBoardDepthMm, 100, 0, 600),
     exitNosingDepthMm: num(c.exitNosingDepthMm, d.exitNosingDepthMm, 20, 500),
+    exitNosingFullEdge: !!c.exitNosingFullEdge,
     showSlab: c.showSlab !== false,
     slabThicknessMm: num(c.slabThicknessMm, d.slabThicknessMm, 80, 600),
     minHeadroomMm: num(c.minHeadroomMm, d.minHeadroomMm, 1500, 3000),

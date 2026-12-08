@@ -107,3 +107,36 @@ test('wall handrails one by one: on / off per walled stretch, cut back from eith
   const short = buildCladdingStair({ ...base, wallRailEdits: { [runId]: { on: true, fromMm: 5000 } } }).balustrade.wallRails[0];
   near(short.s1 - short.s0, 200, 'the least length');
 });
+
+// user report 2026-12-08: a U stair with two landings whose opening edge on the exit's line runs on over the lower
+// flight (2280 mm, the stair 1000) — the antresola nosing stayed the stair's width and clicking that edge did nothing.
+// `exitNosingFullEdge` (the exit edge clicked in „▬ Fajka”, or the panel) carries it along the opening's whole edge.
+test('the antresola nosing along the opening\'s whole exit edge (exitNosingFullEdge)', () => {
+  const cfg = (patch) =>
+    sanitizeCladdingConfig({
+      ...createDefaultCladdingConfig(),
+      sequence: [
+        { kind: 'steps', count: 6, riseMm: 195, goingMm: 320, widthMm: 1040, measured: 'finished' },
+        { kind: 'landing', riseMm: 190, depthMm: 1070, turn: 'left', gapMm: 0, finish: 'wood', measured: 'finished' },
+        { kind: 'landing', riseMm: 190, depthMm: 1070, turn: 'none', gapMm: 0, finish: 'wood' },
+        { kind: 'steps', count: 8, riseMm: 190, goingMm: 320, widthMm: 1030, measured: 'finished' },
+      ],
+      riserBoards: true,
+      exitNosing: true,
+      showSlab: true,
+      openingManual: [{ x: -4400, y: 480 }, { x: 30, y: 480 }, { x: 30, y: 2760 }, { x: -4400, y: 2760 }],
+      ...patch,
+    });
+  const before = buildCladdingStair(cfg({})).cladding.exitNosing[0];
+  near(before.lengthMm, 1000, 'the stair\'s width');
+  const b = buildCladdingStair(cfg({ exitNosingFullEdge: true }));
+  const n = b.cladding.exitNosing[0];
+  near(n.lengthMm, 2280, 'the opening\'s whole exit edge');
+  const ys = n.outline.map((p) => p.y);
+  near(Math.min(...ys), 480, 'to the opening\'s corner');
+  near(Math.max(...ys), 2760, 'from the other corner');
+  near(Math.min(...n.outline.map((p) => p.x)), -4400 - n.onSlabMm, 'its depth onto the slab kept');
+  near(n.depthMm, before.depthMm, 'its section kept');
+  // the plan: the exit edge clickable in „▬ Fajka”
+  assert.match(renderCladdingPlanSVG(b, { mode: 'trim' }), /class="clad-trim-exit"[^>]*>[^<]*<title>[^<]*na całej krawędzi otworu/);
+});

@@ -262,6 +262,7 @@ export function buildCladdingModel(concrete, config) {
           grain: unit(edge.a, edge.b),
           // (its edge and offsets — the opening's trim („fajka”) beside it is mitred into it, openingTrimModel.js)
           edge: { a: edge.a, b: edge.b },
+          normal: n,
           overMm: over,
           onSlabMm: config.exitNosingDepthMm,
         });

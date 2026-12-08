@@ -11,6 +11,7 @@ import { buildBalustrade } from './balustradeModel.js';
 import { withGapWalls, buildSideWalls, joinSideWalls } from './sideWallsModel.js';
 import { buildCladdingLed } from './ledModel.js';
 import { buildOpeningTrim } from './openingTrimModel.js';
+import { exitEdgeTest, exitNosingsAlongOpening } from './openingEdges.js';
 import { buildSideRuns } from './sideRuns.js';
 
 /**
@@ -157,6 +158,9 @@ export function buildCladdingStair(rawConfig) {
   const sideWallBodies = joinSideWalls(sideWalls, cfg.wallThicknessMm);
   // the finishing elements (stage 5): skirting boards, cover stringers, the balustrade with its decorative posts
   const finish = buildFinishBoards(concrete, cfg);
+  // the antresola nosing along the opening's whole exit edge (`exitNosingFullEdge`) — the opening first, the balustrade /
+  // the trim / the LED / the quote read the nosing after this
+  if (cfg.exitNosingFullEdge && slab?.opening?.length) cladding.exitNosing = exitNosingsAlongOpening(cladding.exitNosing || [], slab.opening, exitEdgeTest({ concrete }));
   const built = { config, concrete, cladding, walls, sideWalls, sideWallBodies, slab, totalRise, finish };
   built.balustrade = buildBalustrade(built, cfg);
   // the opening's trim („fajka”) along the chosen opening edges

@@ -290,7 +290,11 @@ straight going (`zoneSizes`: 2·ext + the drawn quarter arc = count × going), s
   finished heights (`finishThicknessMm`). Sizes ASSUMPTION.
 - The antresola nosing (`cladding.exitNosing`, `exitNosing` on by default): a solid piece along the last back edge,
   over the exit riser by the front nosing, `exitNosingDepthMm` 120 onto the slab, top flush with the finished floor
-  above, the tread's thickness; the exit riser ends under it.
+  above, the tread's thickness; the exit riser ends under it. `exitNosingFullEdge` (user request 2026-12-08 — a U whose
+  opening edge on the exit's line runs on over the lower flight: the nosing stayed the stair's width): the nosing
+  carried along the opening's WHOLE exit edge, corner to corner (`openingEdges.js exitNosingsAlongOpening`, applied in
+  `buildCladdingStair` right after the slab — everything after reads it); toggled by a click on the orange exit edge in
+  „▬ Fajka” or the panel's „Nosek antresoli na całej krawędzi otworu”.
 - The slab (`buildSlab` → `built.slab`, „Pokaż strop z otworem”): the stair's extent + 1 m, `slabThicknessMm` 220;
   the opening = the UNION of the rectangles round every tread whose finished top is closer than `minHeadroomMm` 2000
   to the soffit (`geometry/rectUnion.js` — added to the read-only list), so an L stair gets an L opening; plan dashed

@@ -388,6 +388,7 @@ export function mountCladdingApp(rootEl, host = {}) {
   const top = gui.addFolder('Antresola i strop');
   live(top.add(proxy, 'exitNosing').name('Nosek antresoli na wyjściu'));
   live(top.add(proxy, 'exitNosingDepthMm', 20, 500, 5).name('Nosek antresoli: na strop [mm]'));
+  live(top.add(proxy, 'exitNosingFullEdge').name('Nosek antresoli na całej krawędzi otworu (nie tylko na szer. schodów)'));
   live(top.add(proxy, 'showSlab').name('Pokaż strop z otworem'));
   top.add({ auto: () => change((c) => (c.openingManual = null)) }, 'auto').name('Otwór: wróć do wyznaczonego');
   live(top.add(proxy, 'slabThicknessMm', 80, 600, 5).name('Grubość stropu [mm]'));
@@ -1668,7 +1669,7 @@ export function mountCladdingApp(rootEl, host = {}) {
     select: 'kółko = zoom, przeciągnij = przesuń, dwuklik = dopasuj, klik = stopień',
     posts: 'SŁUPY: klik na linii balustrady = dodaj słup, klik na słupie = jego ustawienia (przekrój, wysokość, czapka), prawy klik na słupie = usuń, klik na przerywanym = przywróć; poręcz przyścienna — przeciągnij kółko na jej końcu (skróć), klik na niej = usuń, klik na przerywanej linii przy ścianie = dodaj',
     opening: 'OTWÓR: przeciągnij narożnik, klik na kwadracie = nowy narożnik, prawy klik na narożniku = usuń, klik na krawędzi = balustrada antresoli tak / nie',
-    trim: 'FAJKA: klik na krawędzi otworu = obróbka (nosek + deska na stropie) tak / nie; zielona — z fajką, szara — bez, pomarańczowa — wyjście ze schodów (tam nosek antresoli). Wymiary — w „Wykończenie → Obróbka otworu (fajka)”',
+    trim: 'FAJKA: klik na krawędzi otworu = obróbka (nosek + deska na stropie) tak / nie; zielona — z fajką, szara — bez, pomarańczowa — wyjście ze schodów (tam nosek antresoli; klik = nosek na całej krawędzi otworu / na szerokość schodów). Wymiary — w „Wykończenie → Obróbka otworu (fajka)”',
     walls: 'ŚCIANY: przeciągnij kółko na końcu ściany wzdłuż boku (przyciąga do krawędzi stopni, co 10 mm — ściana może kończyć się w połowie stopnia), klik na boku stopnia = ściana tam albo nie (nowa — typ „z planu” w „Ściany przy biegach”), prawy klik = następny typ; ciemna pełna, brązowa od podłogi do wysokości, niebieska od płyty schodów w górę, fioletowa przerywana pod biegiem, szara przerywana — bez ściany',
     measure: 'MIARKA: klik = początek, drugi klik = koniec (przyciąga do punktów w promieniu 10 px), prawy klik = usuń ostatni wymiar, Esc = przerwij',
   };
@@ -1705,6 +1706,14 @@ export function mountCladdingApp(rootEl, host = {}) {
   // a click of the plan's edit modes (no drag)
   function planClick(target, p) {
     if (planMode === 'trim') {
+      // (the exit edge: the antresola nosing along the opening's whole edge or the stair's width — user request 2026-12-08)
+      if (target.closest?.('.clad-trim-exit')) {
+        change((c) => {
+          c.exitNosing = true;
+          c.exitNosingFullEdge = !c.exitNosingFullEdge;
+        });
+        return true;
+      }
       const edge = target.closest?.('.clad-trim-edge');
       if (!edge) return false;
       const k = Number(edge.dataset.trimEdge);

@@ -92,7 +92,7 @@ export function renderCladdingPlanSVG(built, { viewport, selectedIndex = null, s
   const trimModeXML =
     mode === 'trim'
       ? trimEdges(built, built.config)
-          .map((e) => `<line class="${e.exit ? '' : 'clad-trim-edge'}" data-trim-edge="${e.k}" x1="${fmt(e.a.x)}" y1="${fmt(-e.a.y)}" x2="${fmt(e.b.x)}" y2="${fmt(-e.b.y)}" stroke="${e.exit ? '#d35400' : e.on ? '#2e7d32' : '#9aa0a6'}" stroke-width="10" stroke-opacity="0.65" ${e.exit || e.on ? '' : 'stroke-dasharray="10,6"'} ${e.exit ? 'pointer-events="none"' : ''} ${HAIR}><title>${e.exit ? 'Wyjście ze schodów — tu nosek antresoli' : `Fajka na tej krawędzi: ${e.on ? 'tak' : 'nie'} — kliknij, żeby zmienić`}</title></line>`)
+          .map((e) => `<line class="${e.exit ? 'clad-trim-exit' : 'clad-trim-edge'}" data-trim-edge="${e.k}" x1="${fmt(e.a.x)}" y1="${fmt(-e.a.y)}" x2="${fmt(e.b.x)}" y2="${fmt(-e.b.y)}" stroke="${e.exit ? '#d35400' : e.on ? '#2e7d32' : '#9aa0a6'}" stroke-width="10" stroke-opacity="0.65" ${e.exit || e.on ? '' : 'stroke-dasharray="10,6"'} ${HAIR}><title>${e.exit ? `Wyjście ze schodów — nosek antresoli ${built.config.exitNosingFullEdge ? 'na całej krawędzi otworu' : 'na szerokość schodów'} — kliknij, żeby zmienić` : `Fajka na tej krawędzi: ${e.on ? 'tak' : 'nie'} — kliknij, żeby zmienić`}</title></line>`)
           .join('')
       : '';
   const exitXML = (cladding.exitNosing || []).map((n) => `<polygon class="clad-exit-nosing" points="${pts(n.outline)}" fill="#c99d62" stroke="#8a5a34" stroke-width="1" pointer-events="none" ${HAIR}/>`).join('');
