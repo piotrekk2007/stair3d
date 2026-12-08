@@ -435,13 +435,14 @@ export function mountCladdingApp(rootEl, host = {}) {
   live(rail.add(proxy, 'railingMaxClearMm', 50, 300, 5).name('Maks. prześwit (podest, antresola) [mm]'));
   // the harp (balustradeModel.js harpOf, user request 2026-11-18): rods from the treads up to the ceiling
   const harp = rail.addFolder('Harfa (Wypełnienie: harfa)');
-  live(harp.add(proxy, 'harpMaterial', { 'rurka metalowa': 'tube', 'tralka drewniana (kształt i przekrój jak tralki)': 'wood' }).name('Harfa: z czego'));
+  live(harp.add(proxy, 'harpMaterial', { 'rurka metalowa': 'tube', 'tralka drewniana (kształt i przekrój jak tralki)': 'wood', 'tralka metalowa z oczkiem (rurka i oczko jak w „Tralki metalowe z oczkiem”)': 'metal-loop' }).name('Harfa: z czego'));
   live(harp.add(proxy, 'harpMount', { 'od góry stopnia / podłogi': 'top', 'z boku schodów (uchwyt na każdą)': 'side' }).name('Harfa: mocowanie na dole'));
   live(harp.add(proxy, 'harpTubeDiameterMm', 6, 60, 1).name('Rurka: średnica [mm]'));
   live(harp.add(proxy, 'harpMaxClearMm', 20, 300, 5).name('Maks. prześwit między rurkami [mm]'));
   live(harp.add(proxy, 'harpEndMm', 0, 300, 5).name('Od końca odcinka [mm]'));
   live(harp.add(proxy, 'harpSideStandoffMm', 0, 150, 1).name('Z boku: odsunięcie od lica [mm]'));
   live(harp.add(proxy, 'harpSideBelowMm', 20, 500, 5).name('Z boku: poniżej góry betonu [mm]'));
+  live(harp.add(proxy, 'harpLoopCentreMm', 100, 3000, 10).name('Z oczkiem: środek oczka nad stopniem [mm]'));
   live(harp.add(proxy, 'harpCeilingAboveFloorMm', 1800, 6000, 10).name('Sufit piętra nad podłogą (w otworze) [mm]'));
   live(harp.add(proxy, 'harpStrip').name('Listwa montażowa na suficie'));
   live(harp.add(proxy, 'harpStripThicknessMm', 5, 80, 1).name('Listwa: grubość [mm]'));
@@ -682,6 +683,8 @@ export function mountCladdingApp(rootEl, host = {}) {
       <label class="clad-field">Rurka metalowa [zł/mb] <input type="number" min="0" data-q="harpTubePerMb" value="${s.harpTubePerMb || ''}" placeholder="0" /></label>
       <label class="clad-field">Tralka drewniana harfy [zł/mb] <input type="number" min="0" data-q="harpBalusterPerMb" value="${s.harpBalusterPerMb || ''}" placeholder="0" /></label>
       <label class="clad-field">Uchwyt rurki na boku [zł/szt.] <input type="number" min="0" data-q="harpBracketPerPiece" value="${s.harpBracketPerPiece || ''}" placeholder="0" /></label>
+      <label class="clad-field">Rurka kwadratowa harfy z oczkiem [zł/mb] <input type="number" min="0" data-q="harpLoopTubePerMb" value="${s.harpLoopTubePerMb || ''}" placeholder="0" /></label>
+      <label class="clad-field">Oczko harfy — dopłata [zł/szt.] <input type="number" min="0" data-q="harpLoopPerPiece" value="${s.harpLoopPerPiece || ''}" placeholder="0" /></label>
       <label class="clad-field">Listwa montażowa na suficie [zł/mb] <input type="number" min="0" data-q="harpStripPerMb" value="${s.harpStripPerMb || ''}" placeholder="0" /></label>
       <div class="clad-subhead">Tralki metalowe z oczkiem</div>
       <label class="clad-field">Tralka metalowa prosta [zł/szt.] <input type="number" min="0" data-q="metalBalusterPerPiece" value="${s.metalBalusterPerPiece || ''}" placeholder="0" /></label>

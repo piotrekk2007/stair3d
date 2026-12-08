@@ -248,3 +248,35 @@ test('several pieces of balustrade on one side: a straight flight with a landing
   assert.deepEqual(railingRangeOf(old, { flight: 0, side: 'right' }), { from: 3, to: 6 });
   assert.equal(buildCladdingStair(old).balustrade.sections.length, 1);
 });
+
+// user request 2026-12-08: the harp's rods also as the 'metal-loop' infill's balusters — square tubes, every second one
+// with a loop, its centre over the tread (the loops follow the pitch)
+test('the harp of square tubes with loops: every second rod a loop centred over its tread; 3D, plan, quote, cut list', () => {
+  const c = stair({ harpMaterial: 'metal-loop', loopTubeMm: 12, loopWidthMm: 70, loopHeightMm: 300, harpLoopCentreMm: 450 });
+  assert.equal(sanitizeCladdingConfig(c).harpMaterial, 'metal-loop', 'kept by the schema');
+  const b = buildCladdingStair(c);
+  const h = b.balustrade.sections[0].harp;
+  assert.equal(h.material, 'metal-loop');
+  assert.equal(h.sizeMm, 12, 'the square tube');
+  assert.deepEqual(h.rods.slice(0, 4).map((r) => !!r.loop), [false, true, false, true], 'every second rod');
+  assert.equal(h.loops, h.rods.filter((r) => r.loop).length);
+  for (const r of h.rods.filter((x) => x.loop)) {
+    near(r.loop.centreZ, r.bottomZ + 450, 'the loop 450 over the tread');
+    assert.ok(r.lengthMm > r.topZ - r.bottomZ + 100, 'the developed length counts the loop');
+  }
+  // the quote: the tube per mb, the loops per piece
+  const settings = sanitizeQuoteSettings({ ...createDefaultQuoteSettings(), harpLoopTubePerMb: 40, harpLoopPerPiece: 25 });
+  const lines = buildCladdingQuote(b, settings).lines;
+  const tube = lines.find((l) => l.id.endsWith('-harp'));
+  near(tube.qty, Math.round(h.rodsLengthMm / 10) / 100, 'per mb');
+  near(tube.material.value, Math.round(tube.qty * 40 * 100) / 100, 'the tube price', 0.011);
+  const loops = lines.find((l) => l.id.endsWith('-harp-loops'));
+  assert.deepEqual([loops.qty, loops.material.value], [h.loops, h.loops * 25]);
+  assert.equal(claddingPricesOf(settings).harpLoopPerPiece, 25, 'in the whole price list file');
+  // 3D: one mesh per rod (the tube with its loop), the plan: a loop rod drawn as its loop's width
+  const rods = [];
+  renderCladdingStair(b).traverse((o) => o.name === 'HarpRod' && rods.push(o));
+  assert.equal(rods.length, h.rods.filter((r) => r.lengthMm > 0).length);
+  assert.ok(renderCladdingPlanSVG(b).includes('metal-baluster loop'));
+  assert.ok((buildCutList(b).rows || buildCutList(b)).some((r) => r.name.startsWith('Rurki harfy z oczkiem')));
+});

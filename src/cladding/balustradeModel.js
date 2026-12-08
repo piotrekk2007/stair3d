@@ -30,7 +30,9 @@ export const RAILING_INFILLS = Object.freeze({ balusters: 'tralki', 'glass-posts
 // Metal tubes (`harpMaterial: 'tube'`, Ø `harpTubeDiameterMm`) or wooden balusters (`'wood'`, `balusterShape` /
 // `balusterSizeMm`) — both priced per mb; evenly along the line, the clear gap ≤ `harpMaxClearMm`; no posts, no
 // handrail (user decision); optionally a mounting strip `harpStripThicknessMm` × `harpStripWidthMm` on the ceiling the
-// rods reach (priced per mb). Sizes ASSUMPTION / DO WERYFIKACJI.
+// rods reach (priced per mb). Sizes ASSUMPTION / DO WERYFIKACJI. Or square tubes with LOOPS as the 'metal-loop' infill
+// (`'metal-loop'`, user request 2026-12-08): `loopTubeMm`, every second rod along the line with a loop `loopWidthMm` ×
+// `loopHeightMm` centred `harpLoopCentreMm` above the tread / the floor (so the loops follow the pitch) — metalBaluster.
 const isHarp = (config) => config.railingInfill === 'harp';
 // a plan point inside a polygon (ray casting)
 function insidePolygon(poly, p) {
@@ -44,7 +46,7 @@ function insidePolygon(poly, p) {
 }
 const harpSide = (config) => isHarp(config) && config.harpMount === 'side';
 /** The harp's rod size (mm): the tube's diameter or the wooden baluster's section. */
-export const harpRodSizeMm = (config) => (config.harpMaterial === 'wood' ? config.balusterSizeMm : config.harpTubeDiameterMm);
+export const harpRodSizeMm = (config) => (config.harpMaterial === 'wood' ? config.balusterSizeMm : config.harpMaterial === 'metal-loop' ? config.loopTubeMm : config.harpTubeDiameterMm);
 // a side-mounted infill's line off the stair's side face / the slab's edge (glass on the side, a harp on the side)
 const sideOffsetMm = (config) => (config.railingInfill === 'glass-side' ? config.glassStandoffMm + config.glassThicknessMm / 2 : config.harpSideStandoffMm + harpRodSizeMm(config) / 2);
 export const GLASS_TINTS = Object.freeze({ clear: { label: 'bezbarwne', color: 0xcfe7e2, opacity: 0.3 }, optiwhite: { label: 'optiwhite', color: 0xf2f7f7, opacity: 0.22 }, grey: { label: 'grafit', color: 0x4b5258, opacity: 0.5 }, bronze: { label: 'brąz', color: 0x8a6a46, opacity: 0.45 } });
@@ -262,6 +264,13 @@ function harpOf(line, config, ceiling) {
     const topZ = ceilingZ - strip;
     return { s, at, bottomZ, topZ, lengthMm: Math.max(0, topZ - bottomZ), ceiling: upper ? 'upper' : 'soffit', ceilingZ };
   });
+  // square tubes with loops: every second rod along the line with its loop (its centre over the tread / the floor)
+  if (config.harpMaterial === 'metal-loop') {
+    rods.forEach((r, k) => {
+      const m = metalBaluster({ at: r.at, bottomZ: r.bottomZ, topZ: r.topZ, size: d }, line.dirAt(r.s), k % 2 === 1, config, { centreZ: line.groundAt(r.s) + config.harpLoopCentreMm });
+      Object.assign(r, { dir: m.dir, parts: m.parts, loop: m.loop, lengthMm: r.lengthMm > 0 ? m.lengthMm : 0 });
+    });
+  }
   const brackets = side
     ? rods.map((r) => {
         const f = line.faceDirAt(r.s);
@@ -294,10 +303,11 @@ function harpOf(line, config, ceiling) {
     flush();
   }
   return {
-    material: config.harpMaterial === 'wood' ? 'wood' : 'tube',
+    material: ['wood', 'metal-loop'].includes(config.harpMaterial) ? config.harpMaterial : 'tube',
     mount: side ? 'side' : 'top',
     sizeMm: d,
-    shape: config.harpMaterial === 'wood' ? config.balusterShape : 'round',
+    shape: config.harpMaterial === 'wood' ? config.balusterShape : config.harpMaterial === 'metal-loop' ? 'square' : 'round',
+    loops: rods.filter((r) => r.loop).length,
     rods,
     brackets,
     strips,
@@ -340,10 +350,11 @@ function paneClamps(pa, pb, a0, b0, posts, zsAt, config) {
  * A metal baluster of the 'metal-loop' infill (user request 2026-11-23): a square tube `loopTubeMm` from the tread (the
  * floor) up under the handrail; with `loop` an elongated loop — a stadium, two straights joined by half circles, its
  * outer size `loopWidthMm` along the line × `loopHeightMm` (ASSUMPTION, the user's picture) — in the middle of its
- * height, in the balustrade's plane. One too short for its loop stays straight. `parts` = centre lines (plan x / y + z)
- * for the renderer, `lengthMm` = the tube's developed length.
+ * height, in the balustrade's plane — or centred at `centreZ` (a harp's rod: over the tread, kept LOOP_MIN_STRAIGHT_MM off
+ * its ends). One too short for its loop stays straight. `parts` = centre lines (plan x / y + z) for the renderer,
+ * `lengthMm` = the tube's developed length.
  */
-export function metalBaluster(b, dir, loop, config) {
+export function metalBaluster(b, dir, loop, config, { centreZ = null } = {}) {
   const t = b.size;
   const len = b.topZ - b.bottomZ;
   const W = config.loopWidthMm;
@@ -352,7 +363,7 @@ export function metalBaluster(b, dir, loop, config) {
   if (!loop || W <= t || H < W) return base;
   const R = (W - t) / 2;
   const ch = H - t;
-  const zc = (b.bottomZ + b.topZ) / 2;
+  const zc = centreZ === null ? (b.bottomZ + b.topZ) / 2 : Math.min(Math.max(centreZ, b.bottomZ + LOOP_MIN_STRAIGHT_MM + H / 2), b.topZ - LOOP_MIN_STRAIGHT_MM - H / 2);
   const z0 = zc - ch / 2;
   const z1 = zc + ch / 2;
   const p = (u, z) => ({ x: b.at.x + dir.x * u, y: b.at.y + dir.y * u, z });

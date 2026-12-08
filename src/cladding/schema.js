@@ -147,7 +147,9 @@ export function createDefaultCladdingConfig() {
     railingEndOnFloorMm: null,
     balusterShape: 'square', // 'square' | 'round'
     // the harp (balustradeModel.js harpOf, user request 2026-11-18): rods from the treads to the ceiling — sizes ASSUMPTION
-    harpMaterial: 'tube', // 'tube' (metal tube) | 'wood' (wooden balusters: balusterShape / balusterSizeMm)
+    harpMaterial: 'tube', // 'tube' (metal tube) | 'wood' (wooden balusters: balusterShape / balusterSizeMm) | 'metal-loop'
+    // (square tubes `loopTubeMm`, every second with a loop `loopWidthMm` × `loopHeightMm` — user request 2026-12-08)
+    harpLoopCentreMm: 450, // 'metal-loop': the loop's centre above the tread / the floor (ASSUMPTION — as under a handrail)
     harpMount: 'top', // 'top' (from the tread's top / the floor) | 'side' (beside the stair's side / the slab's edge, a bracket per rod)
     harpTubeDiameterMm: 20,
     harpMaxClearMm: 100, // the clear gap between rods (at most; § 298 — DO WERYFIKACJI)
@@ -553,7 +555,8 @@ export function sanitizeCladdingConfig(raw) {
     railingEndOnFloorMm: c.railingEndOnFloorMm === null || c.railingEndOnFloorMm === undefined || c.railingEndOnFloorMm === '' ? null : num(c.railingEndOnFloorMm, 60, 0, 1000),
     railingAntresolaInfill: CLAD_INFILLS.includes(c.railingAntresolaInfill) ? c.railingAntresolaInfill : null,
     balusterShape: c.balusterShape === 'round' ? 'round' : 'square',
-    harpMaterial: c.harpMaterial === 'wood' ? 'wood' : 'tube',
+    harpMaterial: ['wood', 'metal-loop'].includes(c.harpMaterial) ? c.harpMaterial : 'tube',
+    harpLoopCentreMm: num(c.harpLoopCentreMm, d.harpLoopCentreMm, 100, 3000),
     harpMount: c.harpMount === 'side' ? 'side' : 'top',
     harpTubeDiameterMm: num(c.harpTubeDiameterMm, d.harpTubeDiameterMm, 6, 60),
     harpMaxClearMm: num(c.harpMaxClearMm, d.harpMaxClearMm, 20, 300),

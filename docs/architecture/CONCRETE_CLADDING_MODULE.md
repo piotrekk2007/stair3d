@@ -881,6 +881,15 @@ labour `railing-harp` per rod), the cut list (`RH-` tubes / `TR-` wooden, `LM-` 
 wooden rods, the strips) and the offer's „Balustrada” row. Panel: „Balustrada i słupy” → „Harfa”; the prices under
 „Harfa” in Kosztorys. Test: `__tests__/harp.test.js`.
 
+**Square tubes with loops** (user request 2026-12-08 — „tralki jak te z balustrady z oczkiem”): `harpMaterial:
+'metal-loop'` — the rods are the metal-loop infill's tubes (`loopTubeMm` square, colour `loopColor`), every second rod
+along the line with its loop `loopWidthMm` × `loopHeightMm` (`metalBaluster`, the same shape), the loop's centre
+`harpLoopCentreMm` (450, ASSUMPTION) above the tread / the floor at the rod — so the loops follow the pitch — kept
+60 mm off the rod's ends. A rod gets `dir`, `parts`, `loop` and its DEVELOPED `lengthMm`; `harp.loops` = how many.
+3D: the metal baluster's mesh (`HarpRod`), plan: a loop rod as its loop's width, quote: the tube per mb
+(`harpLoopTubePerMb`) + each loop an extra per piece (`harpLoopPerPiece`; both in the whole price list file), cut list
+`RH-` „Rurki harfy z oczkiem”. Not joinery (not in the production order).
+
 **Per side: the infill and the steps** (user request 2026-11-18 — a harp on flight 1, balusters on flight 2, a harp on the
 antresola; a harp only along some steps): `railingInfill` is the DEFAULT; `railingInfillSides[flight][side]` and
 `railingAntresolaInfill` override it (`schema.js railingInfillOf` — also `surroundingsModel.js edgeHasSideGlass`), and

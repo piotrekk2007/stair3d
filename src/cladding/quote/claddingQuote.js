@@ -137,8 +137,14 @@ export function buildCladdingQuote(built, settings) {
       const h = s.harp;
       const rodMb = round2(h.rodsLengthMm / 1000);
       const wood = h.material === 'wood';
+      // square tubes with loops (user request 2026-12-08): the tube per mb (its developed length), each loop an extra
+      if (h.material === 'metal-loop') {
+        const tube = `${Math.round(h.sizeMm)} × ${Math.round(h.sizeMm)} mm, ${LOOP_COLORS[config.loopColor]}`;
+        lines.push({ id: `${s.id}-harp`, group: 'Balustrada', name: `Harfa — rurki kwadratowe ${tube} (${h.rods.length} szt., ${h.loops} z oczkiem${h.mount === 'side' ? ', na boku' : ''}) — ${where}`, qty: rodMb, unit: 'mb', dims: `${h.rods.length} × do ${Math.round(Math.max(0, ...h.rods.map((r) => r.lengthMm)))} mm rurki`, material: perUnit(settings.harpLoopTubePerMb, rodMb, 'mb'), labour: labour('railing-harp', h.rods.length) });
+        if (h.loops) lines.push({ id: `${s.id}-harp-loops`, group: 'Balustrada', name: `Oczka harfy ${Math.round(config.loopWidthMm)} × ${Math.round(config.loopHeightMm)} mm — ${where}`, qty: h.loops, unit: 'szt.', dims: '', material: perUnit(settings.harpLoopPerPiece, h.loops, 'szt.'), labour: null });
+      }
       const size = wood ? `${h.shape === 'round' ? 'Ø' : ''}${Math.round(h.sizeMm)}${h.shape === 'round' ? '' : ` × ${Math.round(h.sizeMm)}`} mm` : `Ø ${Math.round(h.sizeMm)} mm`;
-      lines.push({ id: `${s.id}-harp`, group: 'Balustrada', name: `Harfa — ${wood ? 'tralki drewniane' : 'rurki metalowe'} ${size} (${h.rods.length} szt.${h.mount === 'side' ? ', na boku' : ''}) — ${where}`, qty: rodMb, unit: 'mb', dims: `${h.rods.length} × do ${Math.round(Math.max(0, ...h.rods.map((r) => r.lengthMm)))} mm`, material: perUnit(wood ? settings.harpBalusterPerMb : settings.harpTubePerMb, rodMb, 'mb'), labour: labour('railing-harp', h.rods.length) });
+      if (h.material !== 'metal-loop') lines.push({ id: `${s.id}-harp`, group: 'Balustrada', name: `Harfa — ${wood ? 'tralki drewniane' : 'rurki metalowe'} ${size} (${h.rods.length} szt.${h.mount === 'side' ? ', na boku' : ''}) — ${where}`, qty: rodMb, unit: 'mb', dims: `${h.rods.length} × do ${Math.round(Math.max(0, ...h.rods.map((r) => r.lengthMm)))} mm`, material: perUnit(wood ? settings.harpBalusterPerMb : settings.harpTubePerMb, rodMb, 'mb'), labour: labour('railing-harp', h.rods.length) });
       if (h.brackets.length) lines.push({ id: `${s.id}-harp-brackets`, group: 'Balustrada', name: `Uchwyty harfy (na boku) — ${where}`, qty: h.brackets.length, unit: 'szt.', dims: '', material: perUnit(settings.harpBracketPerPiece, h.brackets.length, 'szt.'), labour: null });
       if (h.strips.length) {
         const sMb = round2(h.stripLengthMm / 1000);

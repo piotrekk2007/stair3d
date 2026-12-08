@@ -566,7 +566,9 @@ export function renderCladdingStair(built, { riserMaterial: riserMat = null, roo
       const rodMat = h.material === 'wood' ? MATERIALS.baluster : steelFixing;
       for (const r of h.rods) {
         if (!(r.lengthMm > 0)) continue;
-        if (h.shape === 'round') {
+        // (square tubes with loops — as the metal balusters, their colour)
+        if (r.parts) railing.add(Object.assign(metalBalusterMesh({ size: h.sizeMm, dir: r.dir, parts: r.parts }, loopMaterial(config.loopColor)), { name: 'HarpRod' }));
+        else if (h.shape === 'round') {
           const g = new THREE.CylinderGeometry(h.sizeMm / 2, h.sizeMm / 2, r.lengthMm, 16);
           g.translate(r.at.x, (r.bottomZ + r.topZ) / 2, -r.at.y);
           railing.add(Object.assign(new THREE.Mesh(g, rodMat), { name: 'HarpRod' }));
