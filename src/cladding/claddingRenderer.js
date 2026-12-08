@@ -113,6 +113,8 @@ const wallMaterial = new THREE.MeshStandardMaterial({ color: 0xe9e5de, roughness
 // a wall carrying the stair (under it, between its flights): solid masonry
 const concreteWallMaterial = new THREE.MeshStandardMaterial({ color: 0xd9d4cc, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
 const slabMaterial = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
+// the upper floor's finish on the slab (`floorFinishTopMm` — the exit's nosing / the antresola stand on it)
+const floorFinishMaterial = new THREE.MeshStandardMaterial({ color: 0xe8dcc8, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
 
 const steelFixing = MATERIALS.glassFixing;
 const grooveMaterial = new THREE.MeshStandardMaterial({ color: 0x5a3d24, roughness: 0.8, metalness: 0 });
@@ -669,6 +671,16 @@ export function renderCladdingStair(built, { riserMaterial: riserMat = null, roo
     const mesh = new THREE.Mesh(slabGeometry(s.outline, s.opening, s.bottomZ, s.topZ), slabMaterial);
     mesh.name = 'Slab';
     mesh.receiveShadow = true;
+    // its top finish layer up to the finished floor (user report 2026-12-08: without it the exit's nosing, standing on
+    // the finished floor, hung the finish's thickness over the raw slab) — a child, so it shows / hides with the slab
+    // (its top 1 mm under the finished floor: the opening's trim board lies in the finish's place, its top on that
+    // plane — the wood wins the shared plane instead of flickering)
+    if (s.finishTopZ > s.topZ + 1.5) {
+      const finish = new THREE.Mesh(slabGeometry(s.outline, s.opening, s.topZ, s.finishTopZ - 1), floorFinishMaterial);
+      finish.name = 'SlabFinish';
+      finish.receiveShadow = true;
+      mesh.add(finish);
+    }
     room.add(mesh);
   }
   if (withRoom) root.add(room);

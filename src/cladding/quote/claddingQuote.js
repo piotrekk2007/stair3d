@@ -32,6 +32,17 @@ function postsMaterial(posts, pricing) {
   return { value: round2(total), note: 'cennik słupów (wg przekroju)' };
 }
 
+// a nosing (the exit's, a landing's, the opening's trim): from the nosings' own table when it has rows (user request
+// 2026-12-08 — „jak słupki”: the smallest depth ≥ the nosing's, per piece or per mb of its length), else the boards'
+function nosingMaterial(blank, settings, board) {
+  const rows = [...(settings.nosingPrices || [])].sort((a, b) => a.depthMm - b.depthMm);
+  if (!rows.length) return board(blank);
+  const row = rows.find((r) => r.depthMm >= blank.depthMm - 0.5);
+  if (!row || !(row.price > 0)) return { value: null, note: `brak ceny noska ${Math.round(blank.depthMm)} mm głębokości w cenniku nosków` };
+  const value = row.unit === 'mb' ? (row.price * blank.lengthMm) / 1000 : row.price;
+  return { value: round2(value), note: `cennik nosków: do ${Math.round(row.depthMm)} mm, ${round2(row.price)} zł/${row.unit === 'mb' ? 'mb' : 'szt.'}` };
+}
+
 /**
  * @param {object} built     buildCladdingStair's result
  * @param {object} settings  quote/labour.js sanitizeQuoteSettings
@@ -65,7 +76,7 @@ export function buildCladdingQuote(built, settings) {
         const nb = t.parts.nosing ? blankOf(t.parts.nosing.outline, t.grain) : null;
         const floorM2 = t.parts.boards ? area(t.parts.boards.outline) / 1e6 : 0;
         lines.push({ id: `${t.id}`, group: 'Podesty', name: `${half ? 'Półpodest' : 'Podest'} ${no} — deska podłogowa na OSB`, qty: round2(m2), unit: 'm²', dims: `${round2(m2)} m²`, material: null, labour: labour('landing-floorboard', round2(m2)) });
-        if (nb) lines.push({ id: `${t.id}-nosing`, group: 'Podesty', name: `Nosek podestu ${no}`, qty: 1, unit: 'szt.', dims: dims(nb, config.osbThicknessMm + config.floorboardThicknessMm), material: board({ ...nb, thicknessMm: config.osbThicknessMm + config.floorboardThicknessMm }), labour: null });
+        if (nb) lines.push({ id: `${t.id}-nosing`, group: 'Podesty', name: `Nosek podestu ${no}`, qty: 1, unit: 'szt.', dims: dims(nb, config.osbThicknessMm + config.floorboardThicknessMm), material: nosingMaterial({ ...nb, thicknessMm: config.osbThicknessMm + config.floorboardThicknessMm }, settings, board), labour: null });
         lines.push({ id: `${t.id}-boards`, group: 'Podesty', name: `Deska podłogowa — podest ${no}`, qty: round2(floorM2), unit: 'm²', dims: `${round2(floorM2)} m²`, material: settings.floorboardPerM2 > 0 ? { value: round2(round2(floorM2) * settings.floorboardPerM2), note: `${round2(settings.floorboardPerM2)} zł/m²` } : { value: null, note: 'brak ceny deski za m²' }, labour: null });
         lines.push({ id: `${t.id}-osb`, group: 'Podesty', name: `Płyta OSB ${config.osbThicknessMm} mm — podest ${no}`, qty: round2(floorM2), unit: 'm²', dims: `${round2(floorM2)} m²`, material: settings.osbPerM2 > 0 ? { value: round2(round2(floorM2) * settings.osbPerM2), note: `${round2(settings.osbPerM2)} zł/m²` } : { value: null, note: 'brak ceny OSB za m²' }, labour: null });
         continue;
@@ -93,11 +104,11 @@ export function buildCladdingQuote(built, settings) {
   // the opening's trim („fajka”): a board per edge (its blank: along the edge × nose + board, the nose's thickness)
   for (const t of built.openingTrim?.pieces || []) {
     const blank = { lengthMm: t.lengthMm, depthMm: t.depthMm, thicknessMm: t.thicknessMm };
-    lines.push({ id: t.id, group: 'Noski', name: `Fajka — obróbka otworu, krawędź ${t.edge + 1}`, qty: 1, unit: 'szt.', dims: dims(blank, t.thicknessMm), material: board(blank), labour: labour('nosing') });
+    lines.push({ id: t.id, group: 'Noski', name: `Fajka — obróbka otworu, krawędź ${t.edge + 1}`, qty: 1, unit: 'szt.', dims: dims(blank, t.thicknessMm), material: nosingMaterial(blank, settings, board), labour: labour('nosing') });
   }
   for (const n of cladding.exitNosing || []) {
     const blank = { lengthMm: n.lengthMm, depthMm: n.depthMm, thicknessMm: n.thicknessMm };
-    lines.push({ id: n.id, group: 'Noski', name: 'Nosek antresoli', qty: 1, unit: 'szt.', dims: dims(blank, n.thicknessMm), material: board(blank), labour: labour('nosing') });
+    lines.push({ id: n.id, group: 'Noski', name: 'Nosek antresoli', qty: 1, unit: 'szt.', dims: dims(blank, n.thicknessMm), material: nosingMaterial(blank, settings, board), labour: labour('nosing') });
   }
   // "kanały i obróbka krawędzi" (an option): a price per tread (the landings not counted)
   if (settings.edgeChannels) {

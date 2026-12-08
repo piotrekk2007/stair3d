@@ -65,6 +65,9 @@ export function createDefaultQuoteSettings() {
     // metal balusters with a loop (user request 2026-11-23): per piece, a straight one and one with a loop
     metalBalusterPerPiece: 0,
     metalLoopBalusterPerPiece: 0,
+    // the NOSINGS' own price list (user request 2026-12-08 — „jak słupki balustrady”): by the nosing's depth (the
+    // smallest row ≥ it), per piece or per mb of its length; empty = the board price list as before
+    nosingPrices: [],
     // the SHARED material list (as the self-supporting takeoff settings): by material id, and the board pricing
     priceList: DEFAULT_PRICE_LIST.map((p) => ({ ...p })),
     wasteFactors: {},
@@ -138,6 +141,7 @@ export function sanitizeQuoteSettings(raw) {
     harpLoopPerPiece: Math.max(0, num(s.harpLoopPerPiece, 0)),
     metalBalusterPerPiece: Math.max(0, num(s.metalBalusterPerPiece, 0)),
     metalLoopBalusterPerPiece: Math.max(0, num(s.metalLoopBalusterPerPiece, 0)),
+    nosingPrices: sanitizeNosingPrices(s.nosingPrices),
     priceList: mergePriceList(s),
     wasteFactors: s.wasteFactors && typeof s.wasteFactors === 'object' ? { ...s.wasteFactors } : {},
     withInstallation: s.withInstallation !== false,
@@ -153,12 +157,20 @@ export function sanitizeQuoteSettings(raw) {
 // choices (installation on / off, edge channels on / off).
 const PRICE_KEYS = ['floorboardPerM2', 'osbPerM2', 'skirtingPerMb', 'looseTonguePerMb', 'edgeChannelsPerTread', 'harpTubePerMb', 'harpBalusterPerMb', 'harpBracketPerPiece', 'harpStripPerMb', 'harpLoopTubePerMb', 'harpLoopPerPiece', 'metalBalusterPerPiece', 'metalLoopBalusterPerPiece'];
 
+/** The nosings' price rows: {depthMm > 0, price ≥ 0, unit 'szt' | 'mb'}. */
+export function sanitizeNosingPrices(value) {
+  return (Array.isArray(value) ? value : [])
+    .filter((r) => r && Number(r.depthMm) > 0)
+    .map((r) => ({ depthMm: Number(r.depthMm), price: Math.max(0, num(r.price, 0)), unit: r.unit === 'mb' ? 'mb' : 'szt' }));
+}
+
 /** The module's prices as the file block. */
 export function claddingPricesOf(settings) {
   return {
     labour: (settings.labour || []).map(({ id, label, unit, rate, qty }) => ({ id, label, unit, rate, ...(id.startsWith('own-') ? { qty } : {}) })),
     lumps: { ...(settings.lumps || {}) },
     ...Object.fromEntries(PRICE_KEYS.map((k) => [k, settings[k]])),
+    nosingPrices: (settings.nosingPrices || []).map((r) => ({ ...r })),
   };
 }
 
@@ -170,5 +182,6 @@ export function applyCladdingPrices(settings, block) {
     ...(Array.isArray(block.labour) ? { labour: block.labour } : {}),
     ...(block.lumps && typeof block.lumps === 'object' ? { lumps: block.lumps } : {}),
     ...Object.fromEntries(PRICE_KEYS.filter((k) => Number.isFinite(Number(block[k]))).map((k) => [k, Number(block[k])])),
+    ...(Array.isArray(block.nosingPrices) ? { nosingPrices: block.nosingPrices } : {}),
   });
 }

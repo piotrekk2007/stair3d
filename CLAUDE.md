@@ -612,7 +612,7 @@ wall and `gapMm` between the flights, the edges as positions along the wall / du
 nearest corner, side pieces tagged with their segment → incoming flight / the end run / the return flight; the wall in the gap between
 the flights as a U landing's — `gapWall`, the zone's first winder's `gap` with `vReturn`). Stage 3
 part 1 built: walls per flight / side (no side nosing there), floor-board landing (OSB + boards + nosing), the
-antresola nosing, the slab with the opening the headroom needs (union of tread rectangles); linking floors both ways
+antresola nosing, the slab with the opening the headroom needs (union of tread rectangles; in 3D with its top floor finish `SlabFinish`, user report 2026-12-08); linking floors both ways
 (`floorStair.js claddingAsFloor`, registered in `referenceStair.js registerReferenceBuilder` by `main.js`). Stage 4
 built: the quote (`quote/claddingQuote.js`: material from the shared board price list, labour per element from
 `quote/labour.js`, VAT 8 / 23 %, own items; saved in the project file, not in undo). Stage 5 part 1 built: skirting
@@ -621,7 +621,7 @@ balustrade with decorative posts and the antresola (`balustradeModel.js`), all p
 bowed, bent riser, support block) and the treads' edge profiles (chamfer / round / bullnose, lofted) — `starterProfile.js`.
 Stage 6 part 1 built: the price list shared with the self-supporting takeoff (`quote/labour.js` priceList /
 boardPricing, the same „cały cennik” file) + the module's labour, the offer (`quote/claddingOffer.js` → the shared
-`offer/offerDocument.js`; the material and the installation ± % each on its own — `materialAdjustPct` / `labourAdjustPct`, user request 2026-12-07; the printed facts `claddingOfferFacts` — no total rise / riser height, user request 2026-12-08), the internal estimate; the job's EXTRA ELEMENTS outside the model and the price list (Kosztorys „Elementy dodatkowe (poza modelem)”, `quote.extraElements` name / qty / unit / material + installation per unit → the quote group „Elementy dodatkowe”, the offer's notes name them as not shown in the visualisation — `claddingOffer.js offerNotes`; user request 2026-12-08); the offer's classic / modern style (shared `offer/offerDocumentModern.js`, hook). Walls per flight side by type (full / above the steps
+`offer/offerDocument.js`; the material and the installation ± % each on its own — `materialAdjustPct` / `labourAdjustPct`, user request 2026-12-07; the printed facts `claddingOfferFacts` — no total rise / riser height, user request 2026-12-08), the internal estimate; the nosings (exit / landing / „fajka”) priced from their own table by depth, per piece or mb (`quote.nosingPrices`, empty = the board list; user request 2026-12-08); the job's EXTRA ELEMENTS outside the model and the price list (Kosztorys „Elementy dodatkowe (poza modelem)”, `quote.extraElements` name / qty / unit / material + installation per unit → the quote group „Elementy dodatkowe”, the offer's notes name them as not shown in the visualisation — `claddingOffer.js offerNotes`; user request 2026-12-08); the offer's classic / modern style (shared `offer/offerDocumentModern.js`, hook). Walls per flight side by type (full / above the steps
 to a height / under the flight) and the wall between flights set apart (`sideWallsModel.js`); a wall under a flight walls
 the side of the flight beside it on the same line where that flight is lower (a U with the flights touching — skirting,
 no side nosing; `surroundingsModel.js facingWalls`, user report 2026-12-07). The balustrade's types

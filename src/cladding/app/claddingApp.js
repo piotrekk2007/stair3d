@@ -694,6 +694,10 @@ export function mountCladdingApp(rootEl, host = {}) {
       <div class="clad-subhead">Słupy — cena wg przekroju (najmniejszy przekrój ≥ słupa)</div>
       <table class="clad-table clad-posts-table"><thead><tr><th>przekrój [mm]</th><th>cena [zł]</th><th>za</th><th></th></tr></thead><tbody>${(bp.postPrices || []).map((r, k) => `<tr><td><input type="number" data-post="${k}" data-post-f="sectionMm" value="${r.sectionMm}" /></td><td><input type="number" data-post="${k}" data-post-f="price" value="${r.price}" /></td><td><select data-post="${k}" data-post-f="unit"><option value="szt" ${r.unit === 'szt' ? 'selected' : ''}>szt.</option><option value="mb" ${r.unit === 'mb' ? 'selected' : ''}>mb</option></select></td><td><button type="button" data-post-del="${k}">✕</button></td></tr>`).join('')}</tbody></table>
       <div class="clad-actions"><button type="button" data-post-add>+ Przekrój słupa</button></div>
+      <div class="clad-subhead">Noski (antresola, podest, fajka) — cena wg głębokości (najmniejsza głębokość ≥ noska)</div>
+      <table class="clad-table clad-posts-table"><thead><tr><th>głębokość do [mm]</th><th>cena [zł]</th><th>za</th><th></th></tr></thead><tbody>${(s.nosingPrices || []).map((r, k) => `<tr><td><input type="number" data-nosing="${k}" data-nosing-f="depthMm" value="${r.depthMm}" /></td><td><input type="number" data-nosing="${k}" data-nosing-f="price" value="${r.price}" /></td><td><select data-nosing="${k}" data-nosing-f="unit"><option value="szt" ${r.unit === 'szt' ? 'selected' : ''}>szt.</option><option value="mb" ${r.unit === 'mb' ? 'selected' : ''}>mb</option></select></td><td><button type="button" data-nosing-del="${k}">✕</button></td></tr>`).join('')}</tbody></table>
+      <div class="clad-actions"><button type="button" data-nosing-add>+ Głębokość noska</button></div>
+      <div class="clad-hint">${(s.nosingPrices || []).length ? 'Nosek głębszy niż wszystkie wiersze — bez ceny (dopisz wiersz).' : 'Pusta tabela — noski liczone z cennika desek (jak dotąd).'}</div>
       <div class="clad-subhead">Zasilacze LED — cena wg mocy (najmniejszy wystarczający)</div>
       <table class="clad-table clad-posts-table"><thead><tr><th>moc [W]</th><th>cena [zł]</th></tr></thead><tbody>${(bp.ledSupplyPrices || []).map((r, k) => `<tr><td><input type="number" data-supply="${k}" data-supply-f="powerW" value="${r.powerW}" /></td><td><input type="number" data-supply="${k}" data-supply-f="price" value="${r.price}" /></td></tr>`).join('')}</tbody></table>
       <table class="clad-table clad-rates-table"><thead><tr><th>Robocizna</th><th>ilość</th><th>stawka</th><th></th></tr></thead><tbody>${s.labour.map(rateRow).join('')}</tbody></table>
@@ -732,7 +736,10 @@ export function mountCladdingApp(rootEl, host = {}) {
     else if (el.dataset.ownQty) s.labour.find((r) => r.id === el.dataset.ownQty).qty = Number(el.value) || 0;
     else if (el.dataset.price) s.priceList.find((p) => p.materialId === el.dataset.price).price = Number(el.value) || 0;
     else if (el.dataset.supply !== undefined) s.boardPricing.ledSupplyPrices[Number(el.dataset.supply)][el.dataset.supplyF] = Number(el.value) || 0;
-    else if (el.dataset.post !== undefined) {
+    else if (el.dataset.nosing !== undefined) {
+      const row = s.nosingPrices[Number(el.dataset.nosing)];
+      row[el.dataset.nosingF] = el.dataset.nosingF === 'unit' ? el.value : Number(el.value) || 0;
+    } else if (el.dataset.post !== undefined) {
       const row = s.boardPricing.postPrices[Number(el.dataset.post)];
       row[el.dataset.postF] = el.dataset.postF === 'unit' ? el.value : Number(el.value) || 0;
     }
@@ -785,6 +792,12 @@ export function mountCladdingApp(rootEl, host = {}) {
       priceListInput.click();
     } else if (b.dataset.postAdd !== undefined) {
       state.quote.boardPricing.postPrices.push({ sectionMm: 120, price: 0, unit: 'szt' });
+      quoteChanged();
+    } else if (b.dataset.nosingAdd !== undefined) {
+      state.quote.nosingPrices = [...(state.quote.nosingPrices || []), { depthMm: 170, price: 0, unit: 'szt' }];
+      quoteChanged();
+    } else if (b.dataset.nosingDel !== undefined) {
+      state.quote.nosingPrices.splice(Number(b.dataset.nosingDel), 1);
       quoteChanged();
     } else if (b.dataset.postDel !== undefined) {
       state.quote.boardPricing.postPrices.splice(Number(b.dataset.postDel), 1);
@@ -2150,7 +2163,7 @@ export function mountCladdingApp(rootEl, host = {}) {
     const room = root?.getObjectByName('Room');
     room?.traverse((o) => {
       if (!o.isMesh) return;
-      const slab = o.name === 'Slab';
+      const slab = o.name === 'Slab' || o.name === 'SlabFinish';
       o.visible = roomPartVisible(slab, layers, present);
     });
   }

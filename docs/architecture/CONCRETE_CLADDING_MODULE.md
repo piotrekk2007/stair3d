@@ -333,6 +333,18 @@ purple), the clash findings (`REFERENCE-STAIR-HEADROOM`) in the module's list. T
   (`claddingOffer.js extraElementsNote` / `offerNotes` — computed at print, after the seller's own notes, so it never
   goes stale; the Oferta tab shows it under „Uwagi”). UI: Kosztorys → „Elementy dodatkowe (poza modelem)” (+ Dodaj
   element). Tests: `__tests__/extrasAndOpening.test.js`.
+- **The nosings' own price list** (user request 2026-12-08 — „noski w cenniku jak słupki balustrady”):
+  `quote.nosingPrices [{depthMm, price, unit 'szt' | 'mb'}]` (the module's own, in the whole price list file —
+  `claddingPricesOf` / `applyCladdingPrices`; `sanitizeNosingPrices`). The exit / antresola nosing, a floor-board
+  landing's nosing and every opening trim („fajka”) piece take the row with the smallest depth ≥ the piece's blank
+  depth, per piece or per mb of its length (`claddingQuote.js nosingMaterial`, note „cennik nosków: do … mm”); a
+  piece deeper than every row is not priced (as a post missing from the post table); an EMPTY table = the board price
+  list as before. UI: Kosztorys → „Noski (antresola, podest, fajka) — cena wg głębokości”. Tests:
+  `__tests__/nosingPricesAndFloorFinish.test.js`.
+- **The slab's top finish in 3D** (user report 2026-12-08: the exit nosing, standing on the FINISHED floor, hung
+  `floorFinishTopMm` over the raw slab — 200 mm in the user's project): the slab mesh carries a child `SlabFinish` from
+  the raw top to the finished floor less 1 mm (the opening trim's board lies in the finish's place; the wood wins the
+  shared plane), shown / hidden with the slab.
 - UI: the right panel's tabs „Pomiar | Kosztorys” — the quote table, the totals, the extra elements, „Cennik robocizny i
   materiałów”.
 - Tests: `__tests__/quote.test.js`.
