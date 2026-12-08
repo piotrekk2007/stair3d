@@ -81,3 +81,33 @@ test('the offsets kept by the list: sanitized, kept on a toggle of another step,
   const split = toggleWallCell(b.config.wallList, cells, { index: 1, flight: 0, side: 'right' });
   assert.deepEqual(split.map((w) => [w.from, w.to, w.toOffsetMm ?? 0]), [[0, 0, 0], [2, 2, -135]]);
 });
+
+// user report 2026-12-08: a stepped skirting whose wall STARTS at a step (here the first winder) stood its first
+// vertical piece in front of that step's riser — before the wall's start, nothing behind it. A skirting never runs past
+// its wall: no riser piece where the wall begins, the horizontal piece starts square at the wall's start; a wall that
+// goes on from the previous stretch (another wall entry) or toward the floor (no `from`) keeps the riser piece.
+test('a stepped skirting starts at its wall\'s start — no riser piece in front of the wall (user report 2026-12-08)', () => {
+  const winder = (patch) =>
+    buildCladdingStair({
+      ...createDefaultCladdingConfig(),
+      sequence: [{ kind: 'steps', count: 2, riseMm: 180, goingMm: 270, widthMm: 1000 }, { kind: 'winders', count: 3, riseMm: 180, turn: 'left' }, { kind: 'steps', count: 6, riseMm: 180, goingMm: 270, widthMm: 1000 }],
+      skirtingEnabled: true,
+      skirtingStyle: 'stepped',
+      ...patch,
+    });
+  for (const riserBoards of [true, false]) {
+    const b = winder({ riserBoards, wallList: [{ id: 'a', flight: 0, side: 'right', type: 'full', from: 2, to: null }] });
+    const run = b.sideRuns.find((r) => r.walled && r.key.flight === 0 && r.key.side === 'right');
+    const sk = b.finish.skirting.find((s) => s.id === `skirting-${run.id}`);
+    const ss = sk.parts.flatMap((p) => p.polygon.map((q) => q.s));
+    near(Math.min(...ss), run.pieces[0].s0, `riser boards ${riserBoards}: the skirting starts at the wall`);
+    assert.equal(sk.parts[0].part, 'horizontal', 'no riser piece in front of the wall');
+  }
+  // a wall going on from the steps before (another entry): the riser piece stays (the wall behind it)
+  const on = winder({ wallList: [{ id: 'a', flight: 0, side: 'right', type: 'full', from: null, to: 1 }, { id: 'b', flight: 0, side: 'right', type: 'full', from: 2, to: null }] });
+  const second = on.finish.skirting.find((s) => s.id === 'skirting-0-right-s1');
+  assert.equal(second.parts[0].part, 'vertical', 'the wall goes on — the riser piece kept');
+  // a wall with no start (toward the floor): unchanged
+  const whole = winder({ wallList: [{ id: 'a', flight: 0, side: 'right', type: 'full', from: null, to: null }] });
+  assert.equal(whole.finish.skirting.find((s) => s.key.flight === 0 && s.key.side === 'right').parts[0].part, 'vertical');
+});

@@ -500,7 +500,7 @@ piece is NOTCHED for the tread's nose: up the riser face to the tread's undersid
 tread's thickness. A nose reaching past the board (overhang ≥ H): the vertical piece ends level under it, the horizontal
 one starts square over it at F − H. The first piece from the floor (or the tread before the run) has a level bottom; at
 the stair's exit a vertical piece in front of the exit riser up to the floor above + H (level top), notched for the
-antresola nosing; a run ending elsewhere ends square. Consumers: 3D one mesh per piece (a vertical piece's grain up),
+antresola nosing; a run ending elsewhere ends square. A skirting never runs past its wall (user report 2026-12-08): where a wall BEGINS at a step (the entry's own start — `from` / `fromOffsetMm`, or a facing wall's — at the run's first piece, and no other walled stretch of the side ends there) there is no riser piece — the horizontal piece starts square at the wall's start (`buildFinishBoards wallStart`); a wall open toward the floor (no `from`) keeps the first riser's piece. Consumers: 3D one mesh per piece (a vertical piece's grain up),
 plan / tape measure from every part, the DXF one piece per part (`LS-<flight><L|P>-nn`, the grain along x — a vertical
 one turned —, notes „poziomy, końce 45°” / „pionowy, 45°, wycięcie pod nosek w × h”) and so the cut list, the quote
 (material per mb of all pieces, labour `skirting-stepped` PER PIECE), the LED in the skirting one strip per horizontal

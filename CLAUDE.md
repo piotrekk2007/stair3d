@@ -635,7 +635,7 @@ writer: every piece flat with its code — ST / PD / PS / NA / LS / WO / SZ —,
 / „⬇ OBJ” (the module's own writers in `export/claddingMeshExport.js` — world-baked meshes in the groups Stopnie /
 Podstopnice / Listwy_i_wangi / Balustrada / Beton, no room / LED). The stepped skirting is made of pieces as the
 joiners do (`finishModel.js steppedSkirtingParts`: horizontal on the treads, vertical at the risers, mitred 45°, the
-vertical ones notched for the noses), cut through its thickness at a turn's wall corner (`cornerCuts`); every tread
+vertical ones notched for the noses; never past its wall — no riser piece where a wall begins at a step, user report 2026-12-08), cut through its thickness at a turn's wall corner (`cornerCuts`); every tread
 typed L / P / CZ / PL by its side nosings (`treadSideType`, settable per tread). Walls as a LIST per flight side and
 step range (`config.wallList`, `wallEdits.js`, types full / low / above — from the stair's concrete up — / under; the
 plan mode „▥ Ściany”); the side runs split where the wall changes (`run.id`); a flight that is only a winder zone (or follows a final one)

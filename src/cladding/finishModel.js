@@ -56,7 +56,7 @@ export const boardPolygons = (b) => (b.parts ? b.parts.map((p) => p.polygon) : [
  * for the antresola nosing), else the last horizontal piece ends square. Each part a polygon in the run's plane
  * ({s, z}, CCW) with its blank (length along its grain × H).
  */
-function steppedSkirtingParts(run, concrete, config, { joinedStart = false } = {}) {
+function steppedSkirtingParts(run, concrete, config, { joinedStart = false, wallStart = false } = {}) {
   const H = config.skirtingHeightMm;
   const n = config.nosingFrontMm;
   const r = riserThicknessOf(config);
@@ -95,7 +95,8 @@ function steppedSkirtingParts(run, concrete, config, { joinedStart = false } = {
     const next = levels[j + 1] || null;
     const F = face(lv);
     // (a run going on round a wall corner from the previous one at the same height starts like a landing — no riser)
-    const riserHere = !!prev || (!lv.first.flat && !joinedStart && !lv.first.cutStart);
+    // (nor where its wall begins at this level — no wall in front of it to stand on: wallStart, user report 2026-12-08)
+    const riserHere = !!prev || (!lv.first.flat && !joinedStart && !wallStart && !lv.first.cutStart);
     // the vertical piece in front of this level's riser
     if (riserHere) {
       const notch = { overhang: n, under: lv.under, top: lv.top };
@@ -141,6 +142,14 @@ export function buildFinishBoards(concrete, config) {
   const joins = [];
   for (const a of skirted) for (const b of skirted) if (a !== b && Math.hypot(endOf(a).x - startOf(b).x, endOf(a).y - startOf(b).y) < 1) joins.push({ a, b });
   const joinedStart = new Set(joins.filter((j) => Math.abs(j.a.pieces[j.a.pieces.length - 1].top - j.b.pieces[0].top) < 1e-6).map((j) => j.b));
+  // a skirting never runs past its wall (user report 2026-12-08 — a stepped skirting's first riser piece stood in front
+  // of the step its wall begins at, with nothing behind it): a run whose wall BEGINS at its first piece (the entry's own
+  // start `sA` there, not open toward the floor) and is not carried on by a walled stretch ending there starts square
+  const wallStart = (r) => {
+    const sA = r.wall?.sA;
+    if (r.end || !Number.isFinite(sA) || sA < r.pieces[0].s0 - 1) return false;
+    return !runs.some((o) => o !== r && o.walled && !o.end && o.key.flight === r.key.flight && o.key.side === r.key.side && Math.abs(o.pieces[o.pieces.length - 1].s1 - r.pieces[0].s0) < 1);
+  };
   for (const run of runs) {
     const { pieces } = run;
     if (!pieces.length) continue;
@@ -148,7 +157,7 @@ export function buildFinishBoards(concrete, config) {
     const skirt = run.walled && skirtedSide(config, run.key);
     if (skirt && config.skirtingStyle === 'stepped') {
       // stepped: horizontal + vertical pieces mitred at 45°, notched for the noses (steppedSkirtingParts)
-      const parts = steppedSkirtingParts(run, concrete, config, { joinedStart: joinedStart.has(run) });
+      const parts = steppedSkirtingParts(run, concrete, config, { joinedStart: joinedStart.has(run), wallStart: wallStart(run) });
       skirting.push({ id: `skirting-${run.id}`, kind: 'skirting', key: run.key, polygon: null, parts, origin: runPoint(run, 0), dir: run.frame.f, normal: { x: -out.x, y: -out.y }, thicknessMm: config.skirtingThicknessMm, lengthMm: parts.reduce((s, p) => s + p.lengthMm, 0), depthMm: config.skirtingHeightMm, style: 'stepped' });
     } else if (skirt) {
       // the bottom cut to the finished treads and risers (a run beginning on a landing starts at its top)
