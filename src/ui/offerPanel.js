@@ -3,7 +3,7 @@
 // and a live preview of the offer's lines and totals. Computes nothing itself: the lines come from offer/offerModel.js
 // buildOffer, the PDF from offer/offerDocument.js (printed by main.js).
 
-import { OFFER_VAT_RATES, OFFER_STYLES, INSTALLATION_UNITS } from '../offer/offerModel.js';
+import { OFFER_VAT_RATES, OFFER_STYLES, INSTALLATION_UNITS, ADJUST_MIN_PCT, ADJUST_MAX_PCT } from '../offer/offerModel.js';
 import { money } from '../offer/offerDocument.js';
 import { HERO_BOX_MM } from '../offer/offerDocumentModern.js';
 import { escapeHtml as esc } from '../util/format.js';
@@ -55,6 +55,9 @@ export function createOfferPanel(container, handlers) {
     <div class="of-hint">Nie jest widoczny w PDF — rozkłada się proporcjonalnie na pozycje materiału („materiał wraz z przygotowaniem”).</div>
     <label class="of-row">Rabat na materiał [%]<input type="number" min="0" max="100" step="0.5" data-set="discountPct"></label>
     <div class="of-hint">Wewnętrzny — w PDF nie ma pozycji „Rabat”, pozycje materiału i dodatkowe są po prostu niższe. Liczony od materiału z kosztorysu i pozycji dodatkowych — nie od CNC + projekt ani od montażu.</div>
+    <label class="of-row">Materiał ± [%] (+ narzut, − obniżka)<input type="number" min="${ADJUST_MIN_PCT}" max="${ADJUST_MAX_PCT}" step="0.5" data-set="materialAdjustPct"></label>
+    <label class="of-row">Montaż ± [%] (+ narzut, − obniżka)<input type="number" min="${ADJUST_MIN_PCT}" max="${ADJUST_MAX_PCT}" step="0.5" data-set="labourAdjustPct"></label>
+    <div class="of-hint" data-of="adjust-hint">Wewnętrzne, jak rabat — wliczone w ceny pozycji, przed rabatem. Materiał = z kosztorysu i pozycje dodatkowe (nie CNC + projekt), montaż = kwota i dodatkowe pozycje montażu.</div>
     <label class="of-row">Montaż (netto) [zł]<input type="number" min="0" step="10" data-set="installationCostNet"></label>
     <div class="of-sub">Dodatkowe pozycje montażu (netto, bez rabatu)</div>
     <div data-of="install-rows" class="of-install"></div>
@@ -204,6 +207,11 @@ export function updateOfferPanel(panel, { offer, categories, settings, floor = n
       : floor.blocked
         ? `„${floor.name}”: jego kosztorys jest zablokowany przez błędy — nie doliczone (otwórz jego projekt i rozwiąż błędy).`
         : `Doliczone: „${floor.name}” — wycenione ${floor.kind === 'cladding' ? 'własnym cennikiem i robocizną z jego projektu (inny typ schodów)' : 'cennikiem tego projektu'}, pozycje razem z tymi; na stronie z danymi technicznymi jego rzut i parametry.`;
+  // the ± % adjustments: what they did (the Kosztorys shows the prices without them)
+  const adj = offer.adjust;
+  panel.querySelector('[data-of="adjust-hint"]').textContent = settings.materialAdjustPct || settings.labourAdjustPct
+    ? `Wliczone w ceny pozycji (przed rabatem): materiał ${money(adj.materialFrom)} → ${money(adj.materialTo)}, montaż ${money(adj.labourFrom)} → ${money(adj.labourTo)}. Kosztorys pokazuje ceny bez korekty.`
+    : 'Wewnętrzne, jak rabat — wliczone w ceny pozycji, przed rabatem. Materiał = z kosztorysu i pozycje dodatkowe (nie CNC + projekt), montaż = kwota i dodatkowe pozycje montażu.';
   panel.querySelector('[data-of="warnings"]').innerHTML = offer.warnings.map((w) => `<div class="of-warn">⚠ ${esc(w)}</div>`).join('');
   const rows = offer.lines
     .map((l) => `<tr><td>${esc(l.label)}${l.detail ? `<div class="of-detail">${esc(l.detail)}</div>` : ''}</td><td class="num">${money(l.net)}</td></tr>`)

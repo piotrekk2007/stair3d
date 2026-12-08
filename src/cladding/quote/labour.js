@@ -69,7 +69,28 @@ export function createDefaultQuoteSettings() {
     withInstallation: true,
     // the board pricing (takeoff/boardPricing.js shape: boards, species, posts by section, LED supplies)
     boardPricing: createDefaultBoardPricing(),
+    // extra elements of THIS job, outside the model and the price list (user request 2026-12-08: an MDF piece that is
+    // neither in the price list nor in the 3D) — typed by hand: name, quantity, unit, material and installation price
+    // per unit; priced as their own group, listed in the offer's notes as not shown in the visualisation
+    extraElements: [],
   };
+}
+
+export const EXTRA_ELEMENT_UNITS = Object.freeze(['szt.', 'mb', 'm²', 'kpl']);
+
+/** The job's extra elements (a row being typed — no name / price yet — is kept; only a priced one is quoted). */
+export function sanitizeExtraElements(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((r) => r && typeof r === 'object')
+    .map((r, k) => ({
+      id: typeof r.id === 'string' && r.id ? r.id : `extra-${k}`,
+      name: typeof r.name === 'string' ? r.name : '',
+      qty: Math.max(0, num(r.qty, 1)),
+      unit: EXTRA_ELEMENT_UNITS.includes(r.unit) ? r.unit : 'szt.',
+      materialPrice: Math.max(0, num(r.materialPrice, 0)),
+      labourPrice: Math.max(0, num(r.labourPrice, 0)),
+    }));
 }
 
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d);
@@ -116,6 +137,7 @@ export function sanitizeQuoteSettings(raw) {
     wasteFactors: s.wasteFactors && typeof s.wasteFactors === 'object' ? { ...s.wasteFactors } : {},
     withInstallation: s.withInstallation !== false,
     boardPricing: s.boardPricing && typeof s.boardPricing === 'object' ? sanitizeBoardPricing(s.boardPricing) : createDefaultBoardPricing(),
+    extraElements: sanitizeExtraElements(s.extraElements),
   };
 }
 

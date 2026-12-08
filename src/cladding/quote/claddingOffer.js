@@ -23,6 +23,7 @@ export const LABOUR_GROUPS = Object.freeze({
   'Listwy i wangi': 'Listwowanie (listwy i wangi obiciowe)',
   Balustrada: 'Montaż balustrady',
   'Oświetlenie LED': 'Montaż oświetlenia LED',
+  'Elementy dodatkowe': 'Montaż elementów dodatkowych',
   Usługi: 'Pomiar i transport',
   'Pozycje własne': 'Pozycje własne',
 });
@@ -106,8 +107,9 @@ const round2 = (n) => Math.round(n * 100) / 100;
 /**
  * @param {ReturnType<import('./claddingQuote.js').buildCladdingQuote>} quote
  * @param {object} offer  sanitizeCladdingOffer
- * @returns {{lines: {id, label, detail, qty, unit, unitNet, net}[], totals: {net, vatRatePct, vat, gross}, rows: object[]}}
- *   `rows` = every candidate line (shown in the editor, hidden ones too)
+ * @returns {{lines: {id, label, detail, qty, unit, unitNet, net, labour?}[], totals: {net, vatRatePct, vat, gross}, rows: object[]}}
+ *   `rows` = every candidate line (shown in the editor, hidden ones too); a row's `labour` = the installation inside its
+ *   net (a linked floor's lines in a self-supporting offer — its ± % adjustments)
  */
 /**
  * Two quotes as one (the linked floor counted into this offer — user decisions 2026-11-07: this project's prices, all
@@ -130,9 +132,11 @@ export function mergeQuotes(a, b, floorName = '') {
  * lines, so they flow through every mode (groups by their label, detailed one by one, split = material).
  */
 export function quoteFromOfferLines(lines, vatPct) {
-  const q = lines.map((l, k) => ({ id: `floor2:stair-${k}`, name: l.label, group: l.label, dims: l.detail || '', qty: 1, unit: 'kpl', total: round2(l.net) }));
+  // (an installation line is labour — the split modes and the ± % adjustments treat it so)
+  const q = lines.map((l, k) => ({ id: `floor2:stair-${k}`, name: l.label, group: l.label, dims: l.detail || '', qty: 1, unit: 'kpl', total: round2(l.net), ...(l.kind === 'installation' ? { labour: { value: round2(l.net) } } : {}) }));
   const net = round2(q.reduce((s, l) => s + l.total, 0));
-  return { lines: q, totals: { materialNet: net, labourNet: 0, net, vatPct, vat: round2((net * vatPct) / 100), gross: round2(net + (net * vatPct) / 100) }, unpriced: 0 };
+  const labourNet = round2(q.reduce((s, l) => s + (l.labour?.value ?? 0), 0));
+  return { lines: q, totals: { materialNet: round2(net - labourNet), labourNet, net, vatPct, vat: round2((net * vatPct) / 100), gross: round2(net + (net * vatPct) / 100) }, unpriced: 0 };
 }
 
 /** A quote line's material and labour parts (a line with neither — another stair's offer line — is material). */
@@ -157,7 +161,7 @@ export function buildCladdingOffer(quote, offer) {
   }
   let rows;
   if (offer.mode === 'detailed') {
-    rows = quote.lines.map((l) => ({ id: l.id, label: l.name, detail: l.dims, qty: l.qty, unit: l.unit, net: l.total }));
+    rows = quote.lines.map((l) => ({ id: l.id, label: l.name, detail: l.dims, qty: l.qty, unit: l.unit, net: l.total, labour: l.labour?.value ?? 0 }));
   } else if (offer.mode === 'groups-split') {
     // the material per group of goods, then the installation per its own group (LABOUR_GROUPS); a line of another
     // stair's offer (quoteFromOfferLines: no material / labour of its own) counts as material
@@ -179,25 +183,26 @@ export function buildCladdingOffer(quote, offer) {
       }
     }
     rows = [
-      ...[...mat.values()].map((g) => ({ id: g.id, label: g.label, detail: `materiał${g.count ? `, ${g.count} szt.` : ''}`, qty: null, unit: '', net: g.net, kind: 'material' })),
-      ...[...lab.values()].map((g) => ({ id: g.id, label: g.label, detail: '', qty: null, unit: '', net: g.net, kind: 'installation' })),
+      ...[...mat.values()].map((g) => ({ id: g.id, label: g.label, detail: `materiał${g.count ? `, ${g.count} szt.` : ''}`, qty: null, unit: '', net: g.net, labour: 0, kind: 'material' })),
+      ...[...lab.values()].map((g) => ({ id: g.id, label: g.label, detail: '', qty: null, unit: '', net: g.net, labour: g.net, kind: 'installation' })),
     ];
   } else if (offer.mode === 'split') {
     rows = [
-      { id: 'material', label: 'Materiał — schody drewniane wraz z przygotowaniem', detail: '', qty: null, unit: '', net: quote.totals.materialNet },
-      { id: 'installation', label: 'Montaż', detail: '', qty: null, unit: '', net: quote.totals.labourNet },
+      { id: 'material', label: 'Materiał — schody drewniane wraz z przygotowaniem', detail: '', qty: null, unit: '', net: quote.totals.materialNet, labour: 0 },
+      { id: 'installation', label: 'Montaż', detail: '', qty: null, unit: '', net: quote.totals.labourNet, labour: quote.totals.labourNet },
     ];
   } else {
     const groups = new Map();
     for (const l of quote.lines) {
-      if (!groups.has(l.group)) groups.set(l.group, { id: `group:${l.group}`, label: l.group, net: 0, count: 0, unit: l.unit });
+      if (!groups.has(l.group)) groups.set(l.group, { id: `group:${l.group}`, label: l.group, net: 0, labour: 0, count: 0, unit: l.unit });
       const g = groups.get(l.group);
       g.net += l.total;
+      g.labour += l.labour?.value ?? 0;
       g.count += l.unit === 'szt.' ? l.qty : 0;
     }
-    rows = [...groups.values()].map((g) => ({ id: g.id, label: g.label, detail: g.count ? `${g.count} szt.` : '', qty: null, unit: '', net: g.net }));
+    rows = [...groups.values()].map((g) => ({ id: g.id, label: g.label, detail: g.count ? `${g.count} szt.` : '', qty: null, unit: '', net: g.net, labour: g.labour }));
   }
-  rows = rows.map((r) => ({ ...r, label: offer.lineEdits[r.id]?.label ?? r.label, hidden: !!offer.lineEdits[r.id]?.hidden, net: round2(r.net * k) }));
+  rows = rows.map((r) => ({ ...r, label: offer.lineEdits[r.id]?.label ?? r.label, hidden: !!offer.lineEdits[r.id]?.hidden, net: round2(r.net * k), labour: round2((r.labour || 0) * k) }));
   rows.forEach((r) => (r.unitNet = r.qty ? round2(r.net / r.qty) : null));
   const extras = offer.extras.map((x) => ({ id: x.id, label: x.label, detail: '', qty: x.qty, unit: x.unit, unitNet: x.unitNet, net: round2(x.qty * x.unitNet), extra: true }));
   const lines = [...rows.filter((r) => !r.hidden && r.net > 0), ...extras.filter((x) => x.net > 0)];
@@ -240,6 +245,34 @@ function railingFact(built) {
   if (kinds.size === 1) return secs[0].harp ? `${harpText(secs[0].harp)} (${count})` : `${count} (${INFILL_NAMES[secs[0].infill] || 'tralki'}; ${sochaText || `słupy: ${CAP_NAMES[config.postCap]}`})`;
   const where = (s) => (s.kind === 'antresola' ? 'antresola' : `bieg ${s.key.flight + 1} ${s.key.side === 'left' ? 'L' : 'P'}`);
   return secs.map((s) => `${where(s)}: ${s.harp ? harpText(s.harp) : INFILL_NAMES[s.infill] || 'tralki'}`).join('; ');
+}
+
+// the facts left out of the printed offer (user request 2026-12-08: the riser height and the total rise are not for the
+// client) — still in the client's 3D viewer and the AI texts
+const OFFER_HIDDEN_FACTS = new Set(['Wysokość całkowita', 'Wysokość stopnia (po wykończeniu)']);
+
+/** The stair's facts as the printed offer shows them (claddingFacts less OFFER_HIDDEN_FACTS). */
+export function claddingOfferFacts(built, quoteSettings) {
+  const f = claddingFacts(built, quoteSettings);
+  return { ...f, rows: f.rows.filter(([label]) => !OFFER_HIDDEN_FACTS.has(label)) };
+}
+
+/**
+ * The offer's notes with the job's extra elements named as not shown in the visualisation (user request 2026-12-08) —
+ * the priced ones (as the quote counts them), after the seller's own notes.
+ */
+export function extraElementsNote(quoteSettings) {
+  const xs = (quoteSettings?.extraElements || []).filter((x) => x.qty > 0 && (x.materialPrice > 0 || x.labourPrice > 0));
+  if (!xs.length) return '';
+  const fmtQty = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+  const list = xs.map((x) => `${x.name.trim() || 'element dodatkowy'} (${fmtQty(x.qty)} ${x.unit})`).join(', ');
+  return xs.length === 1 ? `Element dodatkowy niewidoczny na wizualizacji: ${list}.` : `Elementy dodatkowe niewidoczne na wizualizacji: ${list}.`;
+}
+
+/** The notes printed in the offer: the seller's own, then the extra elements' note. */
+export function offerNotes(notes, quoteSettings) {
+  const extra = extraElementsNote(quoteSettings);
+  return [String(notes || '').trim(), extra].filter(Boolean).join('\n');
 }
 
 export function claddingFacts(built, quoteSettings) {

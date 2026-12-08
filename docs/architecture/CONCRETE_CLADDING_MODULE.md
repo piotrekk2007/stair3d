@@ -324,7 +324,17 @@ purple), the clash findings (`REFERENCE-STAIR-HEADROOM`) in the module's list. T
   nosing (board + montaż noska), the lump sums, the own items; grouped (proste, zabiegowe, podesty, podstopnice, noski,
   usługi, własne); totals material / labour / net / VAT / gross; a missing price is never invented (`—`, the reason in
   its tooltip, `unpriced`).
-- UI: the right panel's tabs „Pomiar | Kosztorys” — the quote table, the totals, „Cennik robocizny i materiałów”.
+- **Extra elements** (user request 2026-12-08: an MDF piece that is neither in the price list nor in the 3D):
+  `quote.extraElements [{id, name, qty, unit szt. / mb / m² / kpl, materialPrice, labourPrice}]` (net per unit, typed by
+  hand; job data — in the project file, not in the price list file; `labour.js sanitizeExtraElements`, a row being typed
+  kept) → quote lines in the group „Elementy dodatkowe” (`extra:<id>`, material and labour each only when priced,
+  `extraElement: true`; in `groups-split` its installation is „Montaż elementów dodatkowych”). The offer's printed notes
+  get „Element(y) dodatkowy / dodatkowe niewidoczny(-e) na wizualizacji: <name> (<qty> <unit>), …”
+  (`claddingOffer.js extraElementsNote` / `offerNotes` — computed at print, after the seller's own notes, so it never
+  goes stale; the Oferta tab shows it under „Uwagi”). UI: Kosztorys → „Elementy dodatkowe (poza modelem)” (+ Dodaj
+  element). Tests: `__tests__/extrasAndOpening.test.js`.
+- UI: the right panel's tabs „Pomiar | Kosztorys” — the quote table, the totals, the extra elements, „Cennik robocizny i
+  materiałów”.
 - Tests: `__tests__/quote.test.js`.
 
 ## Stage 5, part 1 — skirting, cover stringers, balustrade, decorative posts (as built)
@@ -393,7 +403,9 @@ purple), the clash findings (`REFERENCE-STAIR-HEADROOM`) in the module's list. T
   labour parts scaled first — a line with neither counts as material —, so every mode sums the same; the Kosztorys tab
   and the internal estimate keep the unadjusted prices; zero for a linked floor's own offer), then a discount spread
   over the quote's lines (not the extras, no line of its own), the quote's VAT; `claddingFacts` (the stair's parameters, the comfort table with the self-supporting
-  offer's requirements); printed by the SHARED `offer/offerDocument.js buildOfferHTML` (the same look) through
+  offer's requirements) — the PRINTED offer (and a linked concrete floor's technical page) takes `claddingOfferFacts`:
+  without the total rise and the finished riser height (user request 2026-12-08; the client's 3D viewer and the AI
+  render keep them); printed by the SHARED `offer/offerDocument.js buildOfferHTML` (the same look) through
   `app/printHtml.js` — the 3D picture (`sceneApi.renderViewImage`, iso), the plan without editing aids
   (`clientView`), the company data from the same browser setting (`stair3d.company`) and the presentation logo;
   `buildEstimateHTML` — the internal estimate (material and labour per line). Saved in the project file (`offer`).
@@ -442,8 +454,12 @@ purple), the clash findings (`REFERENCE-STAIR-HEADROOM`) in the module's list. T
   buildSlab`, `slab.manual`); „Otwór: wróć do wyznaczonego” clears it.
 - The plan's edit modes (`claddingApp.js planMode`, buttons over the plan): „Wybór”; „▮ Słupy” (the balustrade lines
   clickable — a post added at the nearest s, a click on a post removes it, a dashed ghost restores it); „▭ Otwór i
-  antresola” (the opening's corners dragged in 10 mm steps, a middle square adds a corner, a right click removes one, a
-  click on an edge switches its antresola balustrade — green on, grey off; the first edit takes the derived opening over).
+  antresola” (the opening's corners dragged, a middle square adds a corner, a right click removes one, a click on an
+  edge switches its antresola balustrade — green on, grey off; the first edit takes the derived opening over). Every
+  edge's length is written outside it; a dragged corner snaps square to the other corners' / the concrete's / the
+  treads' / the walls' x or y within 10 px — the guide it snapped to drawn dashed orange across the plan —, else 10 mm
+  steps, and its two edges' lengths go orange while it moves (user request 2026-12-08; `openingEdit.js
+  snapOpeningCorner` / `openingEdgeLabels`, renderer option `openingDrag`).
 - Tests: `__tests__/balustrade.test.js`.
 
 ## Colours and LED lighting (user request 2026-11-04, as built 2026-11-05)

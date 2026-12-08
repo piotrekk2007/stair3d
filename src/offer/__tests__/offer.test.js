@@ -163,3 +163,33 @@ test('own installation rows: each its own installation line after the lump sum, 
   const { meta } = parseProjectFile(JSON.stringify(buildProjectPayload(config, { offer: { ...settings, installationItems: rows } })));
   assert.equal(sanitizeOfferSettings(meta.offer).installationItems[0].name, 'Montaż balustrady na antresoli');
 });
+
+// user request 2026-12-07 (as the concrete module): ± % of the material and of the installation, each on its own,
+// inside the lines' prices (internal), applied BEFORE the discount; CNC + projekt untouched
+test('material / installation ± %: inside the lines, before the discount, CNC + projekt untouched; clamped; saved', () => {
+  const rows = [{ name: 'Montaż balustrady', qty: 2, unit: 'mb', price: 100 }];
+  const base = { ...settings, installationItems: rows };
+  const o = buildOffer({ summary, manualItems, settings: { ...base, materialAdjustPct: 10, labourAdjustPct: -5 } });
+  const by = (label) => o.lines.find((l) => l.label.startsWith(label));
+  assert.equal(by('Schody').net, 2000 * 1.1 + 400, 'material +10 %, its CNC share 400 kept');
+  assert.equal(by('Podstopnie').net, 200 * 1.1 + 40);
+  assert.equal(by('Lakierowanie').net, 330, 'an extra item is material: +10 %');
+  assert.deepEqual(o.lines.filter((l) => l.kind === 'installation').map((l) => [l.unitNet, l.net]), [[undefined, 760], [95, 190]], 'installation −5 %');
+  assert.ok(!o.lines.some((l) => /narzut|korekt|obniż/i.test(l.label)), 'no line of its own');
+  assert.deepEqual(o.adjust, { materialFrom: 2500, materialTo: 2750, labourFrom: 1000, labourTo: 950 });
+  assert.equal(o.totals.net, 2600 + 260 + 330 + 760 + 190);
+  // then the discount, of the adjusted material
+  const d = buildOffer({ summary, manualItems, settings: { ...base, materialAdjustPct: 10, labourAdjustPct: -5, discountPct: 10 } });
+  assert.equal(d.discountBaseNet, 2750);
+  assert.equal(d.discountNet, 275);
+  assert.equal(d.totals.net, o.totals.net - 275);
+  // none = as before
+  assert.equal(buildOffer({ summary, manualItems, settings: base }).totals.net, buildOffer({ summary, manualItems, settings: { ...base, materialAdjustPct: 0, labourAdjustPct: 0 } }).totals.net);
+  assert.equal(sanitizeOfferSettings({ materialAdjustPct: -80, labourAdjustPct: 300 }).materialAdjustPct, -50);
+  assert.equal(sanitizeOfferSettings({ labourAdjustPct: 300 }).labourAdjustPct, 100);
+  assert.equal(sanitizeOfferSettings({ materialAdjustPct: 'x' }).materialAdjustPct, 0);
+  assert.equal(sanitizeOfferSettings({}).labourAdjustPct, 0);
+  const { meta } = parseProjectFile(JSON.stringify(buildProjectPayload(createDefaultConfig(), { offer: { materialAdjustPct: 7.5, labourAdjustPct: -3 } })));
+  assert.equal(sanitizeOfferSettings(meta.offer).materialAdjustPct, 7.5);
+  assert.equal(sanitizeOfferSettings(meta.offer).labourAdjustPct, -3);
+});

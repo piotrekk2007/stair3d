@@ -11,6 +11,7 @@ import { wallOn } from './surroundingsModel.js';
 import { WALL_TYPE_LABELS } from './schema.js';
 import { escapeHtml } from '../util/format.js';
 import { walkingLine } from './walkingLine.js';
+import { openingEdgeLabels } from './openingEdit.js';
 
 const HAIR = 'vector-effect="non-scaling-stroke"';
 const fmt = (n) => (Math.round(n * 10) / 10).toString();
@@ -25,7 +26,7 @@ export function claddingPlanBounds(built) {
 
 // `mode` (the plan's edit mode — claddingApp.js): 'posts' shows every balustrade line and its posts to click (add /
 // remove), 'opening' the opening's vertices / edge middles to drag / click and its edges to switch the antresola on / off
-export function renderCladdingPlanSVG(built, { viewport, selectedIndex = null, selectedPost = null, otherFloor = null, clientView = false, mode = 'select', measures = [], measureDraft = null, mmPerPx = null } = {}) {
+export function renderCladdingPlanSVG(built, { viewport, selectedIndex = null, selectedPost = null, otherFloor = null, clientView = false, mode = 'select', measures = [], measureDraft = null, mmPerPx = null, openingDrag = null } = {}) {
   const { concrete, cladding } = built;
   const vb = viewport ? `${fmt(viewport.x)} ${fmt(viewport.y)} ${fmt(viewport.width)} ${fmt(viewport.height)}` : (() => {
     const b = claddingPlanBounds(built);
@@ -63,7 +64,27 @@ export function renderCladdingPlanSVG(built, { viewport, selectedIndex = null, s
       const b = o[(k + 1) % o.length];
       return `<rect class="clad-opening-mid" data-mid="${k}" x="${fmt((a.x + b.x) / 2 - hr * 0.6)}" y="${fmt(-(a.y + b.y) / 2 - hr * 0.6)}" width="${fmt(hr * 1.2)}" height="${fmt(hr * 1.2)}" fill="#1f6feb" ${HAIR}><title>Kliknij, żeby dodać narożnik</title></rect>`;
     }).join('');
-    openingXML += edges + mids + vertices;
+    // every edge's length, outside the opening; a corner being dragged (`openingDrag` — openingEdit.js
+    // snapOpeningCorner): its two edges' lengths orange and larger, the guides it snapped to dashed across the plan
+    // (user request 2026-12-08)
+    const px = mmPerPx || (viewport?.width ?? 4000) / 1000;
+    const live = new Set(openingDrag ? [(openingDrag.vertex - 1 + o.length) % o.length, openingDrag.vertex] : []);
+    const labels = openingEdgeLabels(o, px * 16)
+      .filter((l) => l.lengthMm >= 1)
+      .map((l) => {
+        const hot = live.has(l.k);
+        return `<text x="${fmt(l.at.x)}" y="${fmt(-l.at.y)}" transform="rotate(${fmt(l.angleDeg)} ${fmt(l.at.x)} ${fmt(-l.at.y)})" font-size="${fmt(px * (hot ? 15 : 12))}" text-anchor="middle" dominant-baseline="middle" fill="${hot ? '#d35400' : '#1f6feb'}" stroke="#fff" stroke-width="${fmt(px * 3)}" paint-order="stroke" font-family="sans-serif" font-weight="${hot ? 700 : 600}">${Math.round(l.lengthMm)} mm</text>`;
+      })
+      .join('');
+    const vb0 = viewport || { x: -1e5, y: -1e5, width: 2e5, height: 2e5 };
+    const guides = (openingDrag?.guides || [])
+      .map((g) =>
+        g.axis === 'x'
+          ? `<line x1="${fmt(g.value)}" y1="${fmt(vb0.y)}" x2="${fmt(g.value)}" y2="${fmt(vb0.y + vb0.height)}" stroke="#d35400" stroke-width="1" stroke-dasharray="6,4" ${HAIR}/>`
+          : `<line x1="${fmt(vb0.x)}" y1="${fmt(-g.value)}" x2="${fmt(vb0.x + vb0.width)}" y2="${fmt(-g.value)}" stroke="#d35400" stroke-width="1" stroke-dasharray="6,4" ${HAIR}/>`
+      )
+      .join('');
+    openingXML += edges + mids + vertices + `<g class="clad-opening-lengths" pointer-events="none">${guides}${labels}</g>`;
   }
   // the opening's trim („fajka”); in its mode („▬ Fajka”) every opening edge to click (green = trimmed, grey = not,
   // orange the stair's exit — the antresola nosing there)

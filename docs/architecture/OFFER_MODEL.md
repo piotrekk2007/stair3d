@@ -10,6 +10,7 @@ Zakładka **Oferta** w prawym panelu: ustawienia oferty, podgląd pozycji i sum 
 | Materiał | jedna pozycja „Schody — materiał wraz z przygotowaniem” (z listą, co zawiera); zaznaczone kategorie (np. podstopnie) jako osobne pozycje, każda ze swoim udziałem w CNC + projekt |
 | Pozycje spoza cennika | jak dotąd, Kosztorys → „Pozycje dodatkowe” (np. lakierowanie wang na biało) — w ofercie osobne pozycje |
 | Rabat (`discountPct`, decyzje użytkownika 2026-10-14) | procent od **materiału**: materiał wyliczony z kosztorysu + ręczne pozycje dodatkowe; **nie** od CNC + projekt (choć ten siedzi w pozycjach materiału) ani od montażu. **Wewnętrzny**: w PDF nie ma pozycji „Rabat” — każda pozycja materiału traci rabat od swojej części materiałowej (jej udział CNC + projekt zostaje), pozycja dodatkowa od ceny; kwota rabatu tylko w podglądzie wyceny |
+| Korekta ± % (`materialAdjustPct` / `labourAdjustPct`, prośba użytkownika 2026-12-07, jak w module „Na beton”) | osobno dla **materiału** (materiał z kosztorysu + pozycje dodatkowe; **nie** CNC + projekt) i dla **montażu** (kwota „Montaż” + dodatkowe pozycje montażu), od −50 do +100 %. **Wewnętrzna**, jak rabat — wliczona w ceny pozycji, liczona **przed rabatem** (rabat od skorygowanego materiału); Kosztorys pokazuje ceny bez korekty, podgląd w „Oferta” pisze „materiał X → Y, montaż A → B” (`buildOffer` → `adjust`). Podpięte piętro betonowe: każda jego pozycja niesie swoją część montażu (`labourNet`, z `claddingOffer.js` — `row.labour`), `appendOfferLines` koryguje ją jak montaż, resztę jak materiał; piętro samonośne w ofercie betonowej liczy się bez własnej korekty (`stairFloorOfferLines`), a jego pozycje montażu są tam robocizną (`quoteFromOfferLines`) |
 | Obrazy w PDF | wizualizacja 3D i rzut jeden pod drugim, na całą szerokość strony (do 112 / 110 mm wysokości) |
 | Montaż | kwota ręczna netto, osobna pozycja; **dodatkowe pozycje montażu** (prośba użytkownika 2026-11-24: „montaż konstrukcji to jedno, a montaż balustrady na antresoli to co innego”) — `installationItems` `[{name, qty, unit kpl / szt / mb / m², price}]`, każda osobną pozycją montażu (ilość × cena netto) po kwocie „Montaż”, **bez rabatu**; edytowane w „Oferta” → Koszty („+ pozycja montażu”), zapisane w projekcie (`offer`); wiersz bez ilości / ceny nie trafia do oferty |
 | Ceny | netto + VAT + brutto; stawka VAT wybierana w projekcie (23 / 8 / 0 %) |
@@ -197,13 +198,15 @@ prices**, **all the items in one list** (no split per floor), the technical page
   wangi in one, the richer installation labour in the other): each floor priced from **its own project file**.
   Self-supporting + concrete floor: `cladding/floorOffer.js claddingFloorOfferPart(file, {ownOffer: true})` (handed in
   by main.js) — its quote with its own price list and labour, its own offer's lines (mode, names, hidden rows, extras),
-  the discount 0; added with `appendOfferLines` (this offer's discount once, same label / unit merged, before the
+  the discount and the ± % adjustments 0, each line with its `labourNet`; added with `appendOfferLines` (this offer's
+  ± % adjustments — `labourNet` as installation, the rest as material — and discount once, same label / unit merged, before the
   installation, this offer's VAT).
 - Concrete + concrete: the floor quoted with this project's whole quote settings, the two quotes merged
   (`claddingOffer.js mergeQuotes` — ids prefixed, the detailed lines marked with the floor's name, groups sum by themselves).
 - Concrete + self-supporting floor: the app prices it from its own file (main.js `priceLinkedStair` →
   `stairFloorOfferLines`: `stairFilePrices` — its price list, waste, board pricing, manual rows — and its own offer's CNC
-  + projekt and installation, the discount 0); the lines as quote lines (`quoteFromOfferLines`) merged.
+  + projekt and installation, the discount and the ± % adjustments 0); the lines as quote lines (`quoteFromOfferLines`;
+  an installation line = labour) merged.
 - Two floors of the same kind: the installation, CNC + projekt and VAT once — this project's. A floor whose own takeoff is blocked by its findings is
   not counted (a warning / the panel says so). Both documents take `floors: [{name, facts, planSvg}]` — „<name> — rzut z
   góry / parameters” on the technical page (classic: after the own parameters). Note: a floor placed over the stair

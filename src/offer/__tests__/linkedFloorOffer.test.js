@@ -48,6 +48,13 @@ test('summaries merged by category (count, cost, unpriced); lines appended with 
   assert.equal(both.totals.vatRatePct, 8);
 });
 
+test('appended lines take this offer’s ± % adjustments: their labourNet part as installation, the rest as material', () => {
+  const settings = { ...createDefaultOfferSettings(), materialAdjustPct: 10, labourAdjustPct: -20, discountPct: 10 };
+  const offer = buildOffer({ summary: { lines: [] }, settings });
+  const both = appendOfferLines(offer, [{ label: 'Stopnie proste', net: 1000, labourNet: 400 }, { label: 'Podesty', net: 200 }], settings);
+  assert.deepEqual(both.lines.map((l) => [l.label, l.net]), [['Stopnie proste', 882], ['Podesty', 198]], '(600 × 1.1 + 400 × 0.8) × 0.9; 200 × 1.1 × 0.9');
+});
+
 test('a self-supporting floor above a self-supporting one: priced with THIS project’s prices, summed by category into one offer', () => {
   const own = buildStaircase({ ...start(), referenceStair: { name: 'Piętro', level: 'above', file: stairFile(), dxMm: 0, dyMm: 0, rotationDeg: 0, mirror: false } });
   const part = linkedFloorOfferPart(own.reference, { prices });
@@ -87,6 +94,12 @@ test('a concrete floor: quoted by the module with the given prices; two concrete
   const p2 = linkedFloorOfferPart(fromStair.reference, { prices, priceCladdingFloor: claddingFloorOfferPart });
   assert.equal(p2.kind, 'cladding');
   assert.ok(p2.lines.length > 0 && p2.facts.rows.length > 0 && /<svg/.test(p2.planSvg));
+  // each line says how much installation it holds (the offering project's ± % adjustments)
+  assert.ok(p2.lines.every((l) => l.labourNet >= 0 && l.labourNet <= l.net + 0.01));
+  assert.ok(Math.abs(p2.lines.reduce((s, l) => s + l.labourNet, 0) - buildCladdingQuote(buildCladdingStair(createDefaultCladdingConfig()), createDefaultQuoteSettings()).totals.labourNet) < 0.05, 'the floor’s labour');
+  // a self-supporting floor's installation line in a concrete offer is labour
+  const q3 = quoteFromOfferLines([{ kind: 'material', label: 'Schody', net: 1000 }, { kind: 'installation', label: 'Montaż', net: 300 }], 8);
+  assert.deepEqual([q3.totals.materialNet, q3.totals.labourNet], [1000, 300]);
 });
 
 test('the offer documents: the other floor’s plan and parameters on the technical page', () => {

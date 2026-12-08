@@ -73,14 +73,14 @@ export function linkedFloorOfferPart(reference, { prices, renderStairPlan = () =
 /**
  * A self-supporting floor as offer LINES for a CONCRETE offer (another kind of stair — its own file's prices): the lines
  * its own offer would print (its price list, manual rows, CNC + projekt spread over the material, installation), the
- * discount left to the concrete offer.
+ * discount and the ± % adjustments left to the concrete offer.
  */
 export function stairFloorOfferLines(reference, { renderStairPlan = () => null } = {}) {
   const file = reference?.ref?.file;
   const own = stairFilePrices(file);
   const part = linkedFloorOfferPart(reference, { prices: own, renderStairPlan });
   if (!part || part.kind !== 'stair') return part;
-  const settings = { ...sanitizeOfferSettings(file?.offer), discountPct: 0 };
+  const settings = { ...sanitizeOfferSettings(file?.offer), discountPct: 0, materialAdjustPct: 0, labourAdjustPct: 0 };
   const lines = part.summary ? buildOffer({ summary: part.summary, manualItems: own.manualItems, settings }).lines : [];
   return { ...part, lines, ownPrices: true };
 }

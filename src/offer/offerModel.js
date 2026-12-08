@@ -16,6 +16,9 @@
 //  * installation: a manual net amount, its own line; plus the seller's own installation rows (user request 2026-11-24:
 //    "installing the structure is one thing, the balustrade on the antresola another") — name, quantity, unit, net
 //    unit price, each its own installation line, never discounted;
+//  * material / installation adjustments (user request 2026-12-07, as the concrete module's offer): ± % of the material
+//    (the takeoff's priced material and the manual extra items — not the CNC + projekt sum) and ± % of the installation
+//    (the amount and the own rows), INTERNAL like the discount — inside the lines' prices, applied BEFORE the discount;
 //  * net, VAT (rate chosen per project), gross.
 //
 // Company data (name, address, NIP, …) is a COMPANY setting — kept in the browser like the presentation logo, not in
@@ -44,6 +47,8 @@ export function createDefaultOfferSettings() {
     installationCostNet: 0,
     installationItems: [], // [{name, qty, unit, price}] — own installation rows, each its own line (net)
     discountPct: 0, // % rabatu na materiał (z kosztorysu i pozycje dodatkowe) — nie na CNC + projekt ani montaż
+    materialAdjustPct: 0, // ± % of the material (takeoff + extra items), before the discount
+    labourAdjustPct: 0, // ± % of the installation (amount + own rows)
     vatRatePct: 23,
     separateCategories: [],
     client: { name: '', address: '', phone: '', email: '' },
@@ -69,6 +74,10 @@ export function createDefaultOfferSettings() {
 
 const num = (v, def = 0) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : def);
 const str = (v) => (typeof v === 'string' ? v : '');
+// the adjustments' range (the same as the concrete module's — cladding/quote/claddingOffer.js)
+export const ADJUST_MIN_PCT = -50;
+export const ADJUST_MAX_PCT = 100;
+const adjustPct = (v) => (Number.isFinite(Number(v)) ? Math.min(ADJUST_MAX_PCT, Math.max(ADJUST_MIN_PCT, Number(v))) : 0);
 
 export function sanitizeOfferSettings(value) {
   const d = createDefaultOfferSettings();
@@ -78,6 +87,8 @@ export function sanitizeOfferSettings(value) {
     installationCostNet: num(value.installationCostNet),
     installationItems: sanitizeInstallationItems(value.installationItems),
     discountPct: Math.min(100, num(value.discountPct)),
+    materialAdjustPct: adjustPct(value.materialAdjustPct),
+    labourAdjustPct: adjustPct(value.labourAdjustPct),
     vatRatePct: OFFER_VAT_RATES.includes(Number(value.vatRatePct)) ? Number(value.vatRatePct) : d.vatRatePct,
     separateCategories: Array.isArray(value.separateCategories) ? value.separateCategories.filter((c) => typeof c === 'string') : [],
     client: { name: str(value.client?.name), address: str(value.client?.address), phone: str(value.client?.phone), email: str(value.client?.email) },
@@ -149,7 +160,9 @@ export function separableCategories(summary) {
 /**
  * @param {{summary: {lines: Array}, manualItems?: Array<{name, qty, unit, price}>, settings: Object, blocked?: boolean}} input
  * @returns {{lines: Array<{label, detail?, qty?, unit?, unitNet?, net, kind}>, totals: {net, vat, gross, vatRatePct},
- *   materialNet: number, cncProjectNet: number, discountBaseNet: number, discountNet: number, warnings: string[]}}
+ *   materialNet: number, cncProjectNet: number, discountBaseNet: number, discountNet: number,
+ *   adjust: {materialFrom, materialTo, labourFrom, labourTo}, warnings: string[]}}
+ *   (materialNet = the takeoff's material as priced; the adjustments and the discount are inside the lines)
  */
 export function buildOffer({ summary, manualItems = [], settings, blocked = false }) {
   const s = sanitizeOfferSettings(settings);
@@ -164,40 +177,51 @@ export function buildOffer({ summary, manualItems = [], settings, blocked = fals
   const share = (cost) => (materialNet > 0 ? (cnc * cost) / materialNet : 0);
 
   const keep = 1 - s.discountPct / 100; // what the discount leaves of a material amount
+  const km = 1 + s.materialAdjustPct / 100; // the material adjustment (before the discount)
+  const kl = 1 + s.labourAdjustPct / 100; // the installation adjustment
+  const materialAdj = round2(materialNet * km);
   const lines = [];
   const separate = priced.filter((l) => s.separateCategories.includes(l.label));
   const rest = priced.filter((l) => !s.separateCategories.includes(l.label));
-  const restNet = rest.reduce((sum, l) => sum + l.cost * keep + share(l.cost), 0) + (materialNet > 0 ? 0 : cnc);
+  const restNet = rest.reduce((sum, l) => sum + l.cost * km * keep + share(l.cost), 0) + (materialNet > 0 ? 0 : cnc);
   if (rest.length > 0 || restNet > 0) {
     lines.push({ kind: 'material', label: MAIN_LINE_LABEL, detail: rest.length ? `w tym: ${rest.map((l) => l.label.replace(' (z modelu)', '').toLowerCase()).join(', ')}` : '', net: round2(restNet) });
   }
-  for (const l of separate) lines.push({ kind: 'material', label: `${l.label.replace(' (z modelu)', '')} — materiał wraz z przygotowaniem`, net: round2(l.cost * keep + share(l.cost)) });
+  for (const l of separate) lines.push({ kind: 'material', label: `${l.label.replace(' (z modelu)', '')} — materiał wraz z przygotowaniem`, net: round2(l.cost * km * keep + share(l.cost)) });
   // rounding each share must not change the total: the difference goes to the first material line
   const materialLines = lines.filter((l) => l.kind === 'material');
-  const materialDiscount = round2(materialNet * (1 - keep));
+  const materialDiscount = round2(materialAdj * (1 - keep));
   if (materialLines.length) {
-    const diff = round2(materialNet - materialDiscount + cnc - materialLines.reduce((sum, l) => sum + l.net, 0));
+    const diff = round2(materialAdj - materialDiscount + cnc - materialLines.reduce((sum, l) => sum + l.net, 0));
     materialLines[0].net = round2(materialLines[0].net + diff);
   }
-  for (const r of manualItems || []) {
-    if (!(r.qty > 0) || !(r.price > 0)) continue;
-    const unitNet = round2(r.price * keep);
+  const extraRows = (manualItems || []).filter((r) => r.qty > 0 && r.price > 0);
+  for (const r of extraRows) {
+    const unitNet = round2(r.price * km * keep);
     lines.push({ kind: 'extra', label: r.name, qty: r.qty, unit: r.unit, unitNet, net: round2(r.qty * unitNet) });
   }
   // the discount, for the seller only: the material (without its CNC + projekt share) and the extra items before it
-  const extrasBefore = (manualItems || []).filter((r) => r.qty > 0 && r.price > 0).reduce((sum, r) => sum + round2(r.qty * r.price), 0);
+  const extrasRaw = extraRows.reduce((sum, r) => sum + round2(r.qty * r.price), 0);
+  const extrasBefore = extraRows.reduce((sum, r) => sum + round2(r.qty * r.price * km), 0);
   const extrasAfter = lines.filter((l) => l.kind === 'extra').reduce((sum, l) => sum + l.net, 0);
-  const discountBaseNet = round2(materialNet + extrasBefore);
+  const discountBaseNet = round2(materialAdj + extrasBefore);
   const discountNet = round2(materialDiscount + extrasBefore - extrasAfter);
-  if (s.installationCostNet > 0) lines.push({ kind: 'installation', label: 'Montaż', net: round2(s.installationCostNet) });
+  let labourRaw = 0;
+  if (s.installationCostNet > 0) {
+    labourRaw += s.installationCostNet;
+    lines.push({ kind: 'installation', label: 'Montaż', net: round2(s.installationCostNet * kl) });
+  }
   for (const r of s.installationItems) {
     if (!(r.qty > 0) || !(r.price > 0)) continue;
-    lines.push({ kind: 'installation', label: r.name.trim() || 'Montaż', qty: r.qty, unit: r.unit, unitNet: round2(r.price), net: round2(r.qty * r.price) });
+    labourRaw += r.qty * r.price;
+    const unitNet = round2(r.price * kl);
+    lines.push({ kind: 'installation', label: r.name.trim() || 'Montaż', qty: r.qty, unit: r.unit, unitNet, net: round2(r.qty * unitNet) });
   }
+  const adjust = { materialFrom: round2(materialNet + extrasRaw), materialTo: round2(materialAdj + extrasBefore), labourFrom: round2(labourRaw), labourTo: round2(labourRaw * kl) };
 
   const net = round2(lines.reduce((sum, l) => sum + l.net, 0));
   const vat = round2((net * s.vatRatePct) / 100);
-  return { lines, totals: { net, vat, gross: round2(net + vat), vatRatePct: s.vatRatePct }, materialNet, cncProjectNet: cnc, discountBaseNet, discountNet, warnings };
+  return { lines, totals: { net, vat, gross: round2(net + vat), vatRatePct: s.vatRatePct }, materialNet, cncProjectNet: cnc, discountBaseNet, discountNet, adjust, warnings };
 }
 
 const RAILING_INFILL_LABELS = {
@@ -298,16 +322,20 @@ export function mergeSummaries(a, b) {
 }
 
 /**
- * An offer with another floor's lines (a concrete floor's — cladding/floorOffer.js) added: the discount of this offer
- * applied to them, lines of the same label / unit / kind merged, put before the installation; the totals again at this
+ * An offer with another floor's lines (a concrete floor's — cladding/floorOffer.js) added: the ± % adjustments and the
+ * discount of this offer applied to them, lines of the same label / unit / kind merged, put before the installation; the totals again at this
  * offer's VAT.
  */
 export function appendOfferLines(offer, extra, settings) {
   const s = sanitizeOfferSettings(settings);
   const keep = 1 - s.discountPct / 100;
+  // (this offer's ± % adjustments too: a line's `labourNet` part as installation, the rest as material)
+  const km = 1 + s.materialAdjustPct / 100;
+  const kl = 1 + s.labourAdjustPct / 100;
   const lines = offer.lines.filter((l) => l.kind !== 'installation').map((l) => ({ ...l }));
   for (const x of extra || []) {
-    const net = round2(x.net * keep);
+    const labour = Math.min(x.net, Math.max(0, x.labourNet || 0));
+    const net = round2(((x.net - labour) * km + labour * kl) * keep);
     if (!(net > 0)) continue;
     const same = lines.find((l) => l.label === x.label && (l.unit || '') === (x.unit || '') && l.kind === (x.kind || 'extra'));
     if (same) {

@@ -201,6 +201,13 @@ export function buildCladdingQuote(built, settings) {
     const count = !pick ? 1 : pick.powerW >= led.supplyW - 1e-6 ? 1 : Math.ceil(led.supplyW / pick.powerW);
     lines.push({ id: 'led-supply', group: 'Oświetlenie LED', name: pick ? `Zasilacz LED ${pick.powerW} W${count > 1 ? ` × ${count}` : ''}` : `Zasilacz LED ≥ ${Math.ceil(led.supplyW)} W`, qty: count, unit: 'szt.', dims: `${Math.round(led.powerW)} W + zapas = ${Math.ceil(led.supplyW)} W`, material: pick ? { value: round2(pick.price * count), note: 'cennik zasilaczy wg mocy' } : { value: null, note: 'brak cen zasilaczy (cennik → zasilacze LED)' }, labour: null });
   }
+  // the job's extra elements (outside the model — labour.js extraElements): material and installation per unit, typed
+  for (const x of settings.extraElements || []) {
+    if (!(x.qty > 0) || !(x.materialPrice > 0 || x.labourPrice > 0)) continue;
+    const per = (price) => (price > 0 ? { value: round2(price * x.qty), note: `${round2(price)} zł/${x.unit} — cena ręczna` } : null);
+    const name = x.name.trim() || 'Element dodatkowy';
+    lines.push({ id: `extra:${x.id}`, group: 'Elementy dodatkowe', name, qty: x.qty, unit: x.unit, dims: 'poza modelem — niewidoczny na wizualizacji', material: per(x.materialPrice), labour: x.labourPrice > 0 ? { id: `extra:${x.id}`, label: `Montaż — ${name}`, qty: x.qty, unit: x.unit, ...per(x.labourPrice) } : null, extraElement: true });
+  }
   // lump sums and the user's own extra lines
   for (const id of ['measure', 'transport']) {
     if (settings.lumps?.[id] === false) continue;
@@ -212,7 +219,7 @@ export function buildCladdingQuote(built, settings) {
     lines.push({ id: r.id, group: 'Pozycje własne', name: r.label, qty: r.qty ?? 1, unit: UNIT_LABELS[r.unit] || r.unit, dims: '', material: null, labour: l });
   }
   // one block per group (walking order within it)
-  const GROUPS = ['Stopnie zapraszające', 'Stopnie proste', 'Stopnie zabiegowe', 'Podesty', 'Podstopnice', 'Noski', 'Profilowanie', 'Listwy i wangi', 'Balustrada', 'Oświetlenie LED', 'Usługi', 'Pozycje własne'];
+  const GROUPS = ['Stopnie zapraszające', 'Stopnie proste', 'Stopnie zabiegowe', 'Podesty', 'Podstopnice', 'Noski', 'Profilowanie', 'Listwy i wangi', 'Balustrada', 'Oświetlenie LED', 'Elementy dodatkowe', 'Usługi', 'Pozycje własne'];
   lines.sort((x, y) => GROUPS.indexOf(x.group) - GROUPS.indexOf(y.group));
   for (const l of lines) l.total = round2((l.material?.value ?? 0) + (l.labour?.value ?? 0));
   const materialNet = round2(lines.reduce((s, l) => s + (l.material?.value ?? 0), 0));

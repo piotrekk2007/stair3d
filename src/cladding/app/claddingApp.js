@@ -18,7 +18,7 @@ import { claddingProjectToFile, parseCladdingProjectFile } from '../projectFile.
 import { claddingAsFloor } from '../floorStair.js';
 import { sNearest, RAILING_INFILLS, GLASS_TINTS, endPostOnFloorMm } from '../balustradeModel.js';
 import { buildCladdingQuote } from '../quote/claddingQuote.js';
-import { createDefaultQuoteSettings, sanitizeQuoteSettings, UNIT_LABELS, LABOUR_UNITS, claddingPricesOf, applyCladdingPrices } from '../quote/labour.js';
+import { createDefaultQuoteSettings, sanitizeQuoteSettings, UNIT_LABELS, LABOUR_UNITS, claddingPricesOf, applyCladdingPrices, EXTRA_ELEMENT_UNITS } from '../quote/labour.js';
 import { createDefaultBoardPricing } from '../../takeoff/boardPricing.js';
 import { EDGE_PROFILE_LABELS } from '../starterProfile.js';
 import { TREAD_SIDE_TYPES } from '../claddingModel.js';
@@ -29,7 +29,7 @@ import { buildOfferHTML } from '../../offer/offerDocument.js';
 import { buildModernOfferHTML, HERO_BACKGROUND, HERO_FULL_MM, HERO_BOX_MM } from '../../offer/offerDocumentModern.js';
 import { fitViewToBox } from '../../scene/offerFraming.js';
 import { printHtml } from '../../app/printHtml.js';
-import { createDefaultCladdingOffer, sanitizeCladdingOffer, buildCladdingOffer, claddingFacts, claddingAiAbsent, buildEstimateHTML, suggestOfferNumber, OFFER_MODES, mergeQuotes, quoteFromOfferLines } from '../quote/claddingOffer.js';
+import { createDefaultCladdingOffer, sanitizeCladdingOffer, buildCladdingOffer, claddingFacts, claddingOfferFacts, offerNotes, extraElementsNote, claddingAiAbsent, buildEstimateHTML, suggestOfferNumber, OFFER_MODES, mergeQuotes, quoteFromOfferLines } from '../quote/claddingOffer.js';
 import { claddingFloorOfferPart } from '../floorOffer.js';
 import { createScene } from '../../scene/sceneSetup.js';
 import { fitToBounds, zoomAt, panBy } from '../../plan2d/viewport.js';
@@ -39,6 +39,7 @@ import { buildCladdingDXF } from '../export/claddingDxf.js';
 import { buildCutList, cutListToCSV } from '../export/cutList.js';
 import { buildProductionOrder, productionOrderHTML } from '../export/productionOrder.js';
 import { trimNoseWidthMm, trimBoardDepthMm } from '../openingTrimModel.js';
+import { snapOpeningCorner } from '../openingEdit.js';
 import { claddingClientScene, claddingClientFacts } from '../export/clientModel.js';
 import { sceneToGLB, sceneToUSDZ, arrayBufferToBase64, clientViewerHTML } from '../../export/clientModelExport.js';
 import { claddingExportRoot, buildCladdingOBJ, buildCladdingDAE } from '../export/claddingMeshExport.js';
@@ -140,6 +141,7 @@ export function mountCladdingApp(rootEl, host = {}) {
         </div>
         <div class="clad-pane" data-pane-body="quote" hidden>
           <section class="clad-box"><h3>Kosztorys</h3><div class="clad-quote"></div></section>
+          <section class="clad-box"><h3>Elementy dodatkowe (poza modelem)</h3><div class="clad-extra-elements"></div></section>
           <section class="clad-box"><h3>Cennik robocizny i materiałów</h3><div class="clad-rates"></div></section>
         </div>
         <div class="clad-pane" data-pane-body="offer" hidden>
@@ -609,7 +611,48 @@ export function mountCladdingApp(rootEl, host = {}) {
       </tbody></table>
       ${q.unpriced ? `<div class="clad-finding warning">${q.unpriced} pozycji bez ceny (—) — uzupełnij stawki w cenniku poniżej (najedź na „—”, żeby zobaczyć, czego brakuje).</div>` : ''}`;
     renderRates();
+    renderExtraElements();
   }
+  // the job's extra elements (user request 2026-12-08): outside the model and the price list — material and
+  // installation per unit typed by hand; the offer's notes name them as not shown in the visualisation
+  function renderExtraElements() {
+    const xs = state.quote.extraElements || [];
+    // (two lines per element — the right panel is narrow: the name, then quantity / unit / prices)
+    const num = (f, v, title, w = 64) => `<input type="number" min="0" step="${f === 'qty' ? 0.5 : 1}" data-xel-f="${f}" value="${v || (f === 'qty' ? 0 : '')}" placeholder="0" title="${title}" style="width:${w}px" />`;
+    const row = (x) => `<div class="clad-xel" data-xel="${escapeHtml(x.id)}" style="border-top:1px solid #e3e3e3;padding:6px 0">
+        <div style="display:flex;gap:4px"><input type="text" data-xel-f="name" value="${escapeHtml(x.name)}" placeholder="nazwa, np. Płyta MDF 18 mm pod schodami" style="flex:1;min-width:0" /><button type="button" data-xel-del title="Usuń element">✕</button></div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:4px">
+          <span>ilość ${num('qty', x.qty, 'Ilość', 56)} <select data-xel-f="unit" title="Jednostka">${EXTRA_ELEMENT_UNITS.map((u) => `<option${u === x.unit ? ' selected' : ''}>${u}</option>`).join('')}</select></span>
+          <span>materiał ${num('materialPrice', x.materialPrice, 'Materiał — cena netto za jednostkę [zł]')} zł</span>
+          <span>montaż ${num('labourPrice', x.labourPrice, 'Montaż — cena netto za jednostkę [zł]')} zł</span>
+          <span class="clad-dims">za ${escapeHtml(x.unit)}</span>
+        </div></div>`;
+    const note = extraElementsNote(state.quote);
+    $('.clad-extra-elements').innerHTML = `${xs.map(row).join('')}
+      <div class="clad-actions"><button type="button" data-xel-add>+ Dodaj element</button></div>
+      <div class="clad-hint">Element, którego nie ma w cenniku ani na wizualizacji (np. płyta MDF): cena materiału i montażu wpisana ręcznie, za jednostkę. W kosztorysie grupa „Elementy dodatkowe”; w ofercie w uwagach dopisuje się: ${note ? `„${escapeHtml(note)}”` : '„Element dodatkowy niewidoczny na wizualizacji: …”'}</div>`;
+  }
+  $('.clad-extra-elements').addEventListener('change', (ev) => {
+    const el = ev.target;
+    const id = el.closest?.('[data-xel]')?.dataset.xel;
+    const x = (state.quote.extraElements || []).find((r) => r.id === id);
+    if (!x || !el.dataset.xelF) return;
+    x[el.dataset.xelF] = el.type === 'number' ? Number(el.value) || 0 : el.value;
+    quoteChanged();
+  });
+  $('.clad-extra-elements').addEventListener('click', (ev) => {
+    const b = ev.target.closest?.('button');
+    if (!b) return;
+    if (b.dataset.xelAdd !== undefined) {
+      state.quote.extraElements = [...(state.quote.extraElements || []), { id: `x${Date.now().toString(36)}`, name: '', qty: 1, unit: 'szt.', materialPrice: 0, labourPrice: 0 }];
+      quoteChanged();
+      [...rootEl.querySelectorAll('.clad-extra-elements [data-xel-f="name"]')].pop()?.focus();
+    } else if (b.dataset.xelDel !== undefined) {
+      const id = b.closest('[data-xel]').dataset.xel;
+      state.quote.extraElements = state.quote.extraElements.filter((r) => r.id !== id);
+      quoteChanged();
+    }
+  });
   $('.clad-quote').addEventListener('click', (ev) => {
     const row = ev.target.closest?.('[data-qgroup]');
     if (!row) return;
@@ -821,6 +864,7 @@ export function mountCladdingApp(rootEl, host = {}) {
       <label class="clad-field clad-notes">Wstęp (drukowany na początku oferty) <textarea data-offer="intro" rows="4" placeholder="np. krótki opis schodów — albo „✨ Tekst oferty i mail (AI)”">${escapeHtml(o.intro)}</textarea></label>
       <div class="clad-actions"><button type="button" data-ai-text title="AI (Google Gemini) pisze wstęp oferty, tytuł i mail do klienta z danych tej oferty — bez danych klienta">✨ Tekst oferty i mail (AI)</button></div>
       <label class="clad-field clad-notes">Uwagi w ofercie <textarea data-offer="notes" rows="3">${escapeHtml(o.notes)}</textarea></label>
+      ${extraElementsNote(state.quote) ? `<div class="clad-hint">Dopisane w uwagach oferty (elementy dodatkowe z kosztorysu): „${escapeHtml(extraElementsNote(state.quote))}”</div>` : ''}
       <table class="clad-table clad-totals"><tbody><tr><td>Razem netto</td><td>${money(offer.totals.net)} zł</td></tr><tr><td>VAT ${offer.totals.vatRatePct}%</td><td>${money(offer.totals.vat)} zł</td></tr><tr><td><b>Razem brutto</b></td><td><b>${money(offer.totals.gross)} zł</b></td></tr></tbody></table>
       ${q.unpriced ? `<div class="clad-finding warning">${q.unpriced} pozycji kosztorysu jest bez ceny — oferta ich nie liczy (zakładka Kosztorys).</div>` : ''}
       <div class="clad-actions"><button type="button" data-print-offer>📄 Drukuj ofertę (PDF)</button><button type="button" data-print-estimate>🧾 Drukuj kosztorys</button></div>
@@ -1002,7 +1046,7 @@ export function mountCladdingApp(rootEl, host = {}) {
     getContext: () => {
       if (!state.built) return null;
       const { q } = offerQuote();
-      return { kind: 'cladding', facts: claddingFacts(state.built, state.quote), offer: buildCladdingOffer(q, state.offer), settings: state.offer, company };
+      return { kind: 'cladding', facts: claddingOfferFacts(state.built, state.quote), offer: buildCladdingOffer(q, state.offer), settings: { ...state.offer, notes: offerNotes(state.offer.notes, state.quote) }, company };
     },
     onApply: (patch) => {
       Object.assign(state.offer, patch);
@@ -1016,13 +1060,15 @@ export function mountCladdingApp(rootEl, host = {}) {
       window.alert('Brak pozycji z ceną — uzupełnij cennik w zakładce Kosztorys.');
       return;
     }
-    const facts = claddingFacts(state.built, state.quote);
+    const facts = claddingOfferFacts(state.built, state.quote);
     const modern = state.offer.offerStyle === 'modern';
+    // (the extra elements of the quote named in the notes — not shown in the visualisation)
+    const settings = { ...state.offer, notes: offerNotes(state.offer.notes, state.quote) };
     const input = {
       offer,
       facts,
       // (the modern hero over the sheet's whole height — user decision 2026-11-06)
-      settings: modern ? { ...state.offer, heroFull: aiHero ? aiHero.full : true } : state.offer,
+      settings: modern ? { ...settings, heroFull: aiHero ? aiHero.full : true } : settings,
       company,
       logoDataUrl: readLogo(),
       image3d: modern && aiHero ? aiHero.img : modern ? offerImage3D({ width: 960, height: Math.round((960 * HERO_FULL_MM.height) / HERO_FULL_MM.width), background: HERO_BACKGROUND, fit: true, fill: 0.5 }) : offerImage3D(),
@@ -1631,8 +1677,12 @@ export function mountCladdingApp(rootEl, host = {}) {
   );
   function renderPlan() {
     if (!viewport) fitPlan();
-    planEl.innerHTML = renderCladdingPlanSVG(state.built, { viewport, selectedIndex: state.selected, selectedPost: state.selectedPost, otherFloor: state.floor?.reference?.planDrawing ?? null, mode: planMode, measures: planMeasures, measureDraft, mmPerPx: mmPerPx() }) + `<div class="clad-plan-hint">${MODE_HINTS[planMode]}</div>`;
+    planEl.innerHTML = renderCladdingPlanSVG(state.built, { viewport, selectedIndex: state.selected, selectedPost: state.selectedPost, otherFloor: state.floor?.reference?.planDrawing ?? null, mode: planMode, measures: planMeasures, measureDraft, mmPerPx: mmPerPx(), openingDrag }) + `<div class="clad-plan-hint">${MODE_HINTS[planMode]}</div>`;
   }
+  // a corner of the opening being dragged (its guides — renderer option `openingDrag`), and what it snaps to besides
+  // the opening's own corners: the concrete's and the cladding's corners, the walls' corners
+  let openingDrag = null;
+  const openingSnapPoints = () => [...(state.built.concrete?.elements || []).flatMap((e) => e.outline || []), ...(state.built.cladding?.treads || []).flatMap((t) => t.outline || []), ...(state.built.walls || []).flatMap((w) => w.outline || [])];
   // the opening as drawn by hand (the derived one taken over on the first edit)
   const manualOpening = (c) => (c.openingManual ||= (state.built.slab?.opening || []).map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })));
   const sectionById = (id) => state.built.balustrade?.sections.find((s) => s.id === id);
@@ -1816,13 +1866,17 @@ export function mountCladdingApp(rootEl, host = {}) {
     }
     if (!drag) return;
     if (drag.vertex !== null && drag.vertex !== undefined) {
-      // an opening corner dragged (10 mm steps)
+      // an opening corner dragged: square to the other corners / the stair's corners within 10 px (a guide shown),
+      // else 10 mm steps; its two edges' lengths shown (user request 2026-12-08 — openingEdit.js)
       const p = planAt(ev);
       drag.moved = true;
+      const o0 = state.config.openingManual || (state.built.slab?.opening || []).map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) }));
+      const snap = snapOpeningCorner(o0, drag.vertex, p, { tolMm: 10 * mmPerPx(), points: openingSnapPoints() });
+      openingDrag = { vertex: drag.vertex, guides: snap.guides };
       change(
         (c) => {
           const o = manualOpening(c);
-          o[drag.vertex] = { x: Math.round(p.x / 10) * 10, y: Math.round(p.y / 10) * 10 };
+          o[drag.vertex] = snap.point;
         },
         { record: false }
       );
@@ -1920,6 +1974,10 @@ export function mountCladdingApp(rootEl, host = {}) {
     renderPlan();
   });
   planEl.addEventListener('pointerup', () => {
+    if (openingDrag) {
+      openingDrag = null;
+      renderPlan(); // (the guides off)
+    }
     if ((drag?.handle || drag?.wallEnd || drag?.wallRail || drag?.railTrim || (drag?.vertex !== null && drag?.vertex !== undefined)) && drag.moved) {
       commitHistory();
       renderSequence();

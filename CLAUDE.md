@@ -505,7 +505,10 @@ Docs: [OFFER_MODEL.md](docs/architecture/OFFER_MODEL.md).
   material lines; categories can be shown separately; extras, discount (`discountPct`: % of the material + extras only,
   never of CNC + projekt or installation; INTERNAL — no line, the line prices are simply lower), installation (a lump
   sum + own rows `installationItems` [{name, qty, unit, price}] — each its own installation line, no discount; user
-  request 2026-11-24: e.g. the antresola balustrade's installation), VAT
+  request 2026-11-24: e.g. the antresola balustrade's installation), ± % of the material (takeoff + extras, not CNC +
+  projekt) and ± % of the installation (`materialAdjustPct` / `labourAdjustPct`, −50..+100, user request 2026-12-07 as in
+  the concrete module — internal, inside the lines' prices BEFORE the discount; a linked concrete floor's lines carry
+  their `labourNet`), VAT
   23/8/0, gross; 3D view and plan one under the other at full width; printed via the
   browser's print-to-PDF. Company data = browser setting (`localStorage`), offer data = project.
 - **Offer style** (user decision 2026-11-06, both modules; docs in OFFER_MODEL.md): `offerStyle` classic (default,
@@ -618,12 +621,14 @@ balustrade with decorative posts and the antresola (`balustradeModel.js`), all p
 bowed, bent riser, support block) and the treads' edge profiles (chamfer / round / bullnose, lofted) — `starterProfile.js`.
 Stage 6 part 1 built: the price list shared with the self-supporting takeoff (`quote/labour.js` priceList /
 boardPricing, the same „cały cennik” file) + the module's labour, the offer (`quote/claddingOffer.js` → the shared
-`offer/offerDocument.js`; the material and the installation ± % each on its own — `materialAdjustPct` / `labourAdjustPct`, user request 2026-12-07), the internal estimate; the offer's classic / modern style (shared `offer/offerDocumentModern.js`, hook). Walls per flight side by type (full / above the steps
+`offer/offerDocument.js`; the material and the installation ± % each on its own — `materialAdjustPct` / `labourAdjustPct`, user request 2026-12-07; the printed facts `claddingOfferFacts` — no total rise / riser height, user request 2026-12-08), the internal estimate; the job's EXTRA ELEMENTS outside the model and the price list (Kosztorys „Elementy dodatkowe (poza modelem)”, `quote.extraElements` name / qty / unit / material + installation per unit → the quote group „Elementy dodatkowe”, the offer's notes name them as not shown in the visualisation — `claddingOffer.js offerNotes`; user request 2026-12-08); the offer's classic / modern style (shared `offer/offerDocumentModern.js`, hook). Walls per flight side by type (full / above the steps
 to a height / under the flight) and the wall between flights set apart (`sideWallsModel.js`); a wall under a flight walls
 the side of the flight beside it on the same line where that flight is lower (a U with the flights touching — skirting,
 no side nosing; `surroundingsModel.js facingWalls`, user report 2026-12-07). The balustrade's types
 (balusters square / round, glass between posts, glass on the concrete's side), posts by hand, the antresola per edge and
-the opening drawn by hand (plan edit modes „▮ Słupy” / „▭ Otwór i antresola”). Colours per element group through the
+the opening drawn by hand (plan edit modes „▮ Słupy” / „▭ Otwór i antresola” — every edge's length written, a dragged corner
+squared to the other corners / the stair's corners with a dashed guide, its edges' lengths live: `openingEdit.js`, user
+request 2026-12-08). Colours per element group through the
 shared `scene/appearance.js` (saved in the project file, not in undo) and LED lighting under the noses / in the skirting
 / under the handrail (`ledModel.js`, priced). Export: „⬇ DXF 1:1” (`export/claddingDxf.js`, the module's own R12
 writer: every piece flat with its code — ST / PD / PS / NA / LS / WO / SZ —, profiled edges on layer PROFILE), „⬇ DAE”
