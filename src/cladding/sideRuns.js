@@ -40,6 +40,9 @@ export function buildSideRuns(concrete, config) {
     const f = e.turn === 'u-left' || e.turn === 'u-right' ? { x: -e.frame.f.x, y: -e.frame.f.y } : { x: e.frame.r.x * k, y: e.frame.r.y * k };
     frames.set(e.flight + 1, { o: e.frame.o, f, r: { x: f.y, y: -f.x } });
   }
+  // a "flight" that is only a landing (two quarter landings one after another — user report 2026-12-09: the wall
+  // between them, side B of a U, got no skirting): the landing's own frame (its incoming direction)
+  for (const e of els) if (e.kind === 'landing' && e.frame && !frames.has(e.flight)) frames.set(e.flight, e.frame);
   const finishedTop = (e) => e.topZ + finishThicknessMm(e, config);
   const runs = new Map();
   els.forEach((e, i) => {

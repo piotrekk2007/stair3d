@@ -120,3 +120,32 @@ for (const turn of ['u-left', 'u-right'])
     const c = buildCladdingStair(cfg(0));
     assert.ok(c.sideRuns.filter((r) => r.key.flight === 1 && r.key.side === inner).every((r) => !r.walled));
   });
+
+// user report 2026-12-09: a U made of two quarter landings (6 steps, landing, landing, 8 steps) — the wall between
+// them (flight 1, a "flight" that is only a landing) got no side run, so no skirting could be added there
+test('two quarter landings in a row: the wall across both (flight 1) gets its own skirting, corner to corner', () => {
+  const land = { kind: 'landing', riseMm: 190, depthMm: 1070, turn: 'right', gapMm: 0, finish: 'wood' };
+  const b = buildCladdingStair(
+    sanitizeCladdingConfig({
+      ...createDefaultCladdingConfig(),
+      sequence: [{ ...steps(6), widthMm: 1040 }, land, { ...land }, { ...steps(8), widthMm: 1030 }],
+      wallList: [0, 1, 2].map((flight) => ({ id: `w${flight}`, flight, side: 'left', type: 'full', from: null, to: null })),
+      skirtingEnabled: true,
+      skirtingStyle: 'stepped',
+    }),
+  );
+  const run = b.sideRuns.find((r) => r.id === '1-left');
+  assert.ok(run, 'a side run along the wall between the landings');
+  assert.ok(run.walled);
+  const [l1, l2] = b.concrete.elements.filter((e) => e.kind === 'landing');
+  assert.deepEqual(run.pieces.map((p) => p.element.index), [l1.index, l2.index]);
+  const board = b.finish.skirting.find((k) => k.id === 'skirting-1-left');
+  assert.ok(board, 'a skirting board there');
+  // along the back wall's line, from the first flight's wall to the last one's
+  const backY = l1.edges.find((e) => e.role === 'back').a.y;
+  const [p, q] = faceLine(board);
+  for (const pt of [p, q]) assert.ok(Math.abs(pt.y - backY) < 1e-6, `on the wall's line: ${pt.y}`);
+  const xs = [p.x, q.x].sort((a, c) => a - c);
+  const allX = [...l1.edges, ...l2.edges].flatMap((e) => [e.a.x, e.b.x]);
+  assert.ok(Math.abs(xs[0] - Math.min(...allX)) < 1 && Math.abs(xs[1] - Math.max(...allX)) < 1, `corner to corner: ${xs}`);
+});

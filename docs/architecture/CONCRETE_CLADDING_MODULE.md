@@ -362,7 +362,9 @@ purple), the clash findings (`REFERENCE-STAIR-HEADROOM`) in the module's list. T
   The flight's frame (its s direction) = its first straight step's; a flight that is ONLY a winder zone (the stair
   starting with winders at a corner) takes the zone's own frame, and the flight after a zone the stair ENDS with (no
   step of its own) the zone's frame turned 90° its way (user report 2026-11-13: no skirting along the zone's wall —
-  such a flight had no frame, so no run). Tests: `__tests__/winderFlightRuns.test.js`.
+  such a flight had no frame, so no run). A flight that is ONLY a landing (two quarter landings in a row — the
+  U's side B between them) takes the landing's own frame (user report 2026-12-09: no skirting along that wall).
+  Tests: `__tests__/winderFlightRuns.test.js`, `__tests__/uSkirting.test.js`.
 - `finishModel.js buildFinishBoards` — boards in their own vertical plane (polygon in s / z, `origin`, `dir`,
   `normal`, thickness; blank along the top line): the SKIRTING on a walled side (`skirtingEnabled`, bottom cut to the
   finished treads and risers, top raked through the noses + `skirtingHeightMm` — one board —, or STEPPED;
