@@ -608,8 +608,14 @@ function buildLandingLocal({ stairWidth, treadGoing, walklineOffset }, treadsIn,
   const X = Math.max(widthIn, depthOut);
   const Yc = treadsIn * treadGoing;
   const Ic = { x: W, y: Yc }; // the incoming flight's inner corner
-  const nearInner = { x: X, y: Yc }; // (= Ic unless the landing runs on past it along the exit)
   const exitInner = { x: X, y: Yc + Y - widthOut }; // where the exit flight's inner line begins
+  // A landing longer than its incoming flight is wide (X > W) AND deeper than its exit flight is wide (Y > widthOut) —
+  // a U's half landing lengthened along a missing flight B (halfExtra): it takes only flight B's own strip, an L
+  // shape, not the whole rectangle (user report 2026-12-14: with B narrower than the landings the lengthened landings
+  // ran over the wall between the flights; the inner line went out and back between them). The inner line runs on
+  // along the incoming flight's line to the exit's inner line, then along it.
+  const notched = X > W + 1e-6 && Y > widthOut + 1e-6;
+  const nearInner = notched ? { x: W, y: exitInner.y } : { x: X, y: Yc }; // (= Ic unless the landing runs on past it along the exit)
   const IcFront = { x: X, y: Yc + Y };
   const Oc = { x: 0, y: Yc + Y };
   const rearOuterLanding = { x: 0, y: Yc };
@@ -668,7 +674,7 @@ function buildLandingLocal({ stairWidth, treadGoing, walklineOffset }, treadsIn,
   const innerPath = dedupe([{ x: W, y: 0 }, Ic, nearInner, exitInner, { x: xEnd, y: exitInner.y }]);
   // where the inner line turns first: at the incoming flight's inner corner when the landing runs on past it along the
   // exit, else (straight on along the incoming flight's line) where the exit flight begins
-  const innerCorner = X > W ? Ic : exitInner;
+  const innerCorner = notched ? nearInner : X > W ? Ic : exitInner;
 
   return {
     outerPath,

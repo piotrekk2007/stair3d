@@ -99,6 +99,27 @@ test('a U with two half landings (user request 2026-11-02): flights A and C apar
   }
 });
 
+// user report 2026-12-14: a U with two half landings, flight B narrower than the landings (the wall between flights A
+// and C ends where B begins) and its tread removed: the half landings take only flight B's strip, each half of it —
+// L-shaped, not lengthened over their whole depth onto the wall; the inner line as it was with the tread
+test('two half landings lengthened along a missing flight B narrower than them: each takes half of B’s strip only (L shape), not the wall’s place', () => {
+  const u = { stairType: 'U', turn1Type: 'landing', turn2Type: 'landing', mergeLandings: false, treadsLegA: 8, treadsLegC: 8, stairWidth: 1162, stairWidthB: 1013, stairWidthC: 1150, treadGoing: 268, stringerConstructionTypeOuter: 'cut', stringerConstructionTypeInner: 'cut' };
+  const withTread = buildPlanLayout(cfg({ ...u, treadsLegB: 1 }));
+  const without = buildPlanLayout(cfg({ ...u, treadsLegB: 0, uFlightGapMm: 268 }));
+  // the inner line the same as with the tread (no piece out and back between the landings)
+  const clean = (pts) => pts.filter((p, i) => i === 0 || i === pts.length - 1 || Math.abs((p.x - pts[i - 1].x) * (pts[i + 1].y - p.y) - (p.y - pts[i - 1].y) * (pts[i + 1].x - p.x)) > 1e-6);
+  assert.deepEqual(clean(without.innerFullPath).map((p) => [Math.round(p.x), Math.round(p.y)]), clean(withTread.innerFullPath).map((p) => [Math.round(p.x), Math.round(p.y)]));
+  // where the wall stands (between the flights, short of flight B) no landing
+  const [l1, l2] = landingOf(without);
+  const yB = Math.min(...withTread.treads.find((t) => t.type === 'straight' && t.index === 9).outline.map((p) => p.y));
+  const area = (pts) => Math.abs(pts.reduce((s, p, i) => s + p.x * pts[(i + 1) % pts.length].y - pts[(i + 1) % pts.length].x * p.y, 0)) / 2;
+  for (const L of [l1, l2]) assert.ok(L.outline.every((p) => !(p.x > 1162 + 1e-6 && p.x < 1430 - 1e-6 && p.y < yB - 1e-6)), `over the wall: ${JSON.stringify(L.outline)}`);
+  // together they cover the two landings + the tread's place, half each
+  const [w1, w2] = landingOf(withTread);
+  const tread = area(withTread.treads.find((t) => t.index === 9).outline);
+  for (const [L, W] of [[l1, w1], [l2, w2]]) assert.ok(Math.abs(area(L.outline) - area(W.outline) - tread / 2) < 1, `${area(L.outline) - area(W.outline)} vs ${tread / 2}`);
+});
+
 test('flight B its own width (user request 2026-11-02: 3 winders + a landing 1080 deep): the winder zone a rectangle A × B — its last edge meets the landing along the landing’s whole 1080 side; the dusza side as it was', () => {
   const base = { stairType: 'U', turn1Type: 'winder', turn2Type: 'landing', windersPerTurn: 3, treadsLegA: 5, treadsLegB: 0, treadsLegC: 5 };
   const square = buildStaircase(cfg(base));

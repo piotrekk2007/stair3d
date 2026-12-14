@@ -47,7 +47,8 @@ follows), a one-zone U's axis gap from a fixed B (`stairwellDrivenFields`: those
 B to set the axis gap by hand), likewise a landing U's gap between flights A and C (`uFlightGapMm`) from a fixed B
 when nothing else lies between the landings — one big landing, or two half landings with no tread in B (`landingUGapFor`:
 B − width A − width C, the B count kept at 0; user report 2026-12-14: the client wanted no tread between the landings,
-a wall between the flights — the flights closed up and B failed; B under A + C narrows the width as before), the width
+a wall between the flights — the flights closed up and B failed; B under A + C narrows the width as before; the half
+landings then take only flight B's strip, half each — `planLayout.js buildLandingLocal` `notched`), the width
 when B needs it. The user's winders, turns, zone etc. stay theirs. A turn
 the layout calls infeasible (e.g. too few winders for the walkline) no longer drops the solution here
 (`opts.allowInfeasible`: it ranks last; the validator reports it — `WINDER-WALKLINE-MOVED` now names the zone's count
