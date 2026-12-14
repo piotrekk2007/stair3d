@@ -223,11 +223,15 @@ export function solveStairwellFit(config, opts = {}) {
   const minCountFor = (s) => (s === 'A' && config.stairType === 'straight' ? 1 : 0);
   // a U laid out as one 180° winder zone (winderArc.js isHalfTurnU) has no straight tread in B, and must keep none
   const oneZone = !!config.uSingleWinderZone && config.stairType === 'U' && config.turn1Type === 'winder' && config.turn2Type === 'winder';
-  const maxCountFor = (s) => (oneZone && s === 'B' ? 0 : FIT_MAX_TREADS_PER_LEG);
+  // (a U with two landings and no tread between them keeps none either — the gap between the flights meets B)
+  const landingGapU = isLandingGapU(config);
+  const maxCountFor = (s) => ((oneZone || landingGapU) && s === 'B' ? 0 : FIT_MAX_TREADS_PER_LEG);
   // ...and its side B is two widths plus the gap between A's and C's inner lines (axis gap − board thickness), whatever
   // the going: given B, the AXIS GAP is what meets it, exactly (no tread count could)
   const axisGapFromB = oneZone ? oneZoneAxisGapFor(config, targets.B) : null;
   if (axisGapFromB !== null) config = { ...config, uAxisGapMm: axisGapFromB };
+  const flightGapFromB = landingUGapFor(config, targets.B);
+  if (flightGapFromB !== null) config = { ...config, uFlightGapMm: flightGapFromB };
 
   // The order of preference described in the header. `deviations` = |achieved − target| of every non-key side.
   const riserOff = (derived) => Math.max(0, config.minRiser - derived.riserHeight, derived.riserHeight - config.maxRiser);
@@ -301,6 +305,7 @@ export function solveStairwellFit(config, opts = {}) {
   const values = { treadGoing: best.cand.treadGoing };
   for (const s of letters) values[COUNT_FIELD[s]] = best.cand[COUNT_FIELD[s]];
   if (axisGapFromB !== null) values.uAxisGapMm = axisGapFromB;
+  if (flightGapFromB !== null) values.uFlightGapMm = flightGapFromB;
 
   const diagnostics = missed.map((s) =>
     fitDiag(
@@ -353,6 +358,22 @@ function oneZoneAxisGapFor(config, targetB) {
   return gap >= 0 ? Math.round(gap * 1000) / 1000 : null;
 }
 
+// A U with two LANDING turns whose side B nothing else can give: one big landing, or two half landings with no tread
+// between them (user report 2026-12-14: the client wanted no tread between the landings, a wall between the flights —
+// with it gone the flights closed up and the rigid B failed). B = width A + gap + width C (planLayout.js uFlightGapMm),
+// so given B the GAP meets it, exactly; null when it does not apply or would be negative (B under A + C: the width is
+// narrowed as before).
+const isLandingGapU = (config) =>
+  config.stairType === 'U' && config.turn1Type === 'landing' && config.turn2Type === 'landing' && (!!config.mergeLandings || !(Number(config.treadsLegB) > 0));
+
+export function landingUGapFor(config, targetB) {
+  if (!isLandingGapU(config) || !(targetB > 0)) return null;
+  const wA = Number(config.stairWidth) || 0;
+  const wC = Number(config.stairWidthC) > 0 ? Number(config.stairWidthC) : wA;
+  const gap = targetB - wA - wC;
+  return gap >= 0 ? Math.round(gap * 1000) / 1000 : null;
+}
+
 /**
  * The config fields the fit is currently deriving (AUTO in the UI, not editable while it is on): the going, and the
  * tread count of every flight whose side has a target — only the going with manual counts. [] when the fit is off.
@@ -362,12 +383,13 @@ export function stairwellDrivenFields(config) {
   // U's axis gap when B is fixed
   const plan = fixedSidesPlan(config);
   if (plan) {
-    const gap = isOneZoneU(config) && plan.targets.B !== null ? ['uAxisGapMm'] : [];
+    const gap = plan.targets.B === null ? [] : isOneZoneU(config) ? ['uAxisGapMm'] : landingUGapFor(config, plan.targets.B) !== null ? ['uFlightGapMm'] : [];
     if (config.stairwellManualCounts) return ['treadGoing', ...gap];
     return ['treadGoing', ...wellSideLetters(config.stairType).filter((s) => !(gap.length && s === 'B')).map((s) => COUNT_FIELD[s]), ...gap];
   }
   if (!config.stairwellFitEnabled) return [];
-  const gap = oneZoneAxisGapFor(config, stairwellTargets(config).B) !== null ? ['uAxisGapMm'] : [];
+  const targetB = stairwellTargets(config).B;
+  const gap = oneZoneAxisGapFor(config, targetB) !== null ? ['uAxisGapMm'] : landingUGapFor(config, targetB) !== null ? ['uFlightGapMm'] : [];
   if (config.stairwellManualCounts) return ['treadGoing', ...gap];
   const targets = stairwellTargets(config);
   return ['treadGoing', ...Object.keys(targets).filter((s) => targets[s] !== null && !(gap.length && s === 'B')).map((s) => COUNT_FIELD[s]), ...gap];
@@ -454,7 +476,7 @@ export function solveFixedSides(config) {
     // the counts were chosen with the winders where the user had them; when the rigid sides still miss, the counts next
     // to them (±1 on every rigid side's flight) are tried too — the shift / width may meet them there
     if (exact.worst > EXACT_SIDE_TOL_MM && !config.stairwellManualCounts) {
-      const flights = wellSideLetters(config.stairType).filter((s) => plan.targets[s] !== null && !(zone && s === 'B'));
+      const flights = wellSideLetters(config.stairType).filter((s) => plan.targets[s] !== null && !((zone || isLandingGapU(config)) && s === 'B'));
       let combos = [{}];
       for (const s of flights) combos = combos.flatMap((c) => [-1, 0, 1].map((d) => ({ ...c, [COUNT_FIELD[s]]: Math.max(s === 'A' && config.stairType === 'straight' ? 1 : 0, values[COUNT_FIELD[s]] + d) })));
       // ranked: the sides met first, then the riser inside its range, then the stair narrowed least (the width only
@@ -475,6 +497,9 @@ export function solveFixedSides(config) {
       }
     }
     values = { ...values, ...exact.values };
+    // (a landing U's gap follows a narrowed width — exactRigidSides measured it so)
+    const flightGap = landingUGapFor({ ...config, ...values }, plan.targets.B);
+    if (flightGap !== null) values.uFlightGapMm = flightGap;
     sides = sides.map((s) => {
       const achieved = exact.sides[s.side] ?? s.achieved;
       return { ...s, achieved, deviation: s.target === null ? null : achieved - s.target };
@@ -559,6 +584,9 @@ export function exactRigidSides(config, plan, { maxWidth = Number(config.stairWi
       cfg.turnSplitOffsetsMm = splits;
     }
     if (withWidth) cfg.stairWidth = x[1 + turns.length];
+    // (a landing U's gap between the flights follows the width — landingUGapFor)
+    const flightGap = landingUGapFor(cfg, plan.targets.B);
+    if (flightGap !== null) cfg.uFlightGapMm = flightGap;
     return cfg;
   };
   const sidesAt = (x, withWidth) => {

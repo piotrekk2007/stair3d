@@ -38,7 +38,7 @@ function makeLockable(controller, config, fieldName, syncs) {
     btn.classList.toggle('locked', locked);
     setStateBadge(badge, locked && !driven ? 'user' : 'auto');
     controller.disable(locked || driven);
-    controller.domElement.title = fromFloors ? 'Wyliczane: wysokość surowa − posadzka na dole + posadzka na górze' : driven ? 'Wyliczane z wymiarów klatki (Klatka schodowa → Dopasuj do klatki)' : '';
+    controller.domElement.title = fromFloors ? 'Wyliczane: wysokość surowa − posadzka na dole + posadzka na górze' : driven ? 'Wyliczane z wymiarów klatki (Klatka schodowa → Dopasuj do klatki)' : controller.baseTitle || '';
   };
   if (syncs) syncs.push(sync);
   btn.addEventListener('click', (e) => {
@@ -622,7 +622,10 @@ export function createUI({
   };
   live(steps.add(widthBProxy, 'w', 500, 2000, 1)).name('Szerokość biegu B [mm] (L: wyjściowego)').domElement.title = 'Bieg B (w L — bieg po skręcie, w U — między skrętami) może mieć inną szerokość niż bieg A („Szerokość biegu” to szerokość biegu A). Zabiegi na skręcie z A do B leżą wtedy na prostokącie A × B (np. 900 × 1080, żeby ostatni zabieg zszedł się z podestem 1080). Przy B = 0 to szerokość wyjścia ze strefy zabiegów. W U z jedną klatką zabiegową 180° — głębokość zakrętu: od końca duszy (murka między biegami) do ściany końcowej.';
   live(steps.add(widthCProxy, 'w', 500, 2000, 1)).name('Szerokość biegu C [mm] (U)').domElement.title = 'Bieg C może mieć inną szerokość niż bieg A (pole „Szerokość biegu” to szerokość biegu A). Zabiegi lub podest drugiego skrętu dopasowują się (prostokąt B × C). Także w jednej klatce zabiegowej 180° (bok B klatki = A + odstęp + C).';
-  live(steps.add(config, 'uFlightGapMm', 0, 3000, 1)).name('Odstęp między biegami A i C [mm] (U z podestami)').domElement.title = 'Odległość między liniami dusz biegów A i C (np. ściana między nimi). Duży podest: ma wtedy szerokość A + odstęp + C, jego wolną krawędź między biegami niesie wanga. Dwa półpodesty: bieg B daje (liczba stopni B × głębokość stopnia) tego odstępu, resztę dokładają po równo oba półpodesty (wydłużone wzdłuż biegu B); mniejsza wartość nic nie zmienia.';
+  // (AUTO from a rigid stairwell side B — stairwellFit.js landingUGapFor; its own help kept as the row's base title)
+  const flightGapCtl = lockable(steps.add(config, 'uFlightGapMm', 0, 3000, 1).name('Odstęp między biegami A i C [mm] (U z podestami)'), 'uFlightGapMm');
+  flightGapCtl.baseTitle = 'Odległość między liniami dusz biegów A i C (np. ściana między nimi). Duży podest: ma wtedy szerokość A + odstęp + C, jego wolną krawędź między biegami niesie wanga. Dwa półpodesty: bieg B daje (liczba stopni B × głębokość stopnia) tego odstępu, resztę dokładają po równo oba półpodesty (wydłużone wzdłuż biegu B); mniejsza wartość nic nie zmienia. Przy sztywnym boku B klatki (duży podest albo dwa półpodesty bez stopnia między nimi) odstęp wynika z boku B: B − szerokość A − szerokość C (AUTO).';
+  flightGapCtl.domElement.title = flightGapCtl.baseTitle;
   landingDepth.domElement.title = 'Wymiar podestu wzdłuż biegu, który na niego wchodzi. Domyślnie = szerokość biegu (podest kwadratowy). Większa: bieg dalej odchodzi przy ścianie zewnętrznej; w U duży podest ma 2 szerokości × tę głębokość. Mniejsza niż szerokość biegu nie jest możliwa.';
   lockable(steps.add(config, 'treadsLegC', 0, MAX_TREADS_PER_LEG, 1).name('Proste (odc. C, U i S)'), 'treadsLegC');
   // U with no straight tread in B and two winder turns: ONE 180° winder zone round one central post (winderArc.js

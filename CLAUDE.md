@@ -166,7 +166,8 @@ Docs: [WINDER_ARC_LAYOUT.md](docs/architecture/WINDER_ARC_LAYOUT.md).
   else the first fixed; free sides via `opts.freeSides`; a U's B by the axis gap / width); a fixed side still off → the
   variant's problem; sorted, "Zastosuj" writes the patch. **Kept LIVE**: `buildStaircase` runs `solveFixedSides` on
   every change (memoised; `opts.allowInfeasible`) and `rebuild()` copies the going / counts (unless
-  `stairwellManualCounts`) / axis gap / width back as AUTO — the fixed sides stay pinned whatever the user edits. **Opening derived** (`openingMode: 'derived'`):
+  `stairwellManualCounts`) / axis gap / a landing U's flight gap (one big landing or two half landings with no tread in
+  B: `uFlightGapMm` = B − A − C, `stairwellFit.js landingUGapFor`, user report 2026-12-14) / width back as AUTO — the fixed sides stay pinned whatever the user edits. **Opening derived** (`openingMode: 'derived'`):
   `requiredOpeningRelative` = union of the headroom treads' bounding rectangles (frame axes, outward 0.1 mm, snapped
   to `frame.wallLines`); "⇩ Zapisz wyznaczony otwór jako zadany" / a hand edit freezes it.
 - **Stairwell fit** (`stairwellFit.js`): not in the panel — the per-variant going/count solver of the designer

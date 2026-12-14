@@ -6,6 +6,7 @@ import { buildStaircase } from '../buildStaircase.js';
 import { buildPlanLayout } from '../planLayout.js';
 import { deriveStairData } from '../../config/schema.js';
 import { wellSideState, wellMainSide, lineSides } from '../stairwell.js';
+import { stairwellDrivenFields } from '../stairwellFit.js';
 
 const base = (patch) => ({ ...createDefaultConfig(), stairwellRoomEnabled: true, turnDirection: 'left', windersPerTurn: 3, ...patch });
 const sides = (b) => Object.fromEntries(b.stairwell.sides.map((s) => [s.side, s.achieved]));
@@ -74,4 +75,31 @@ test("regression (user, 2026-10-26): with riser boards the exit side (\"do krawÄ
   assert.ok(Math.abs(lineSides(b.planLayout, 'outer', 'L', 0).B.length + 16 - 2050) <= 1, 'the last back edge 16 mm before it');
   // the opening derived from the stair holds the riser too
   assert.deepEqual(buildStaircase({ ...cfg, openingMode: 'derived' }).ceilingFit.violatingRisers, []);
+});
+
+// user report 2026-12-14: a U with two half landings and a wall between flights A and C â€” the client wanted no tread
+// between the landings; with flight B's tread removed the flights closed up and the rigid side B failed. Side B of a
+// landing U with nothing between the landings is A + gap + C: the GAP (uFlightGapMm) is derived from it, AUTO.
+for (const merge of [false, true])
+  test(`a U with ${merge ? 'one big landing' : 'two half landings and no tread between them'}: a rigid side B sets the gap between flights A and C (AUTO), exact`, () => {
+    const config = base({ stairType: 'U', turnDirection: 'right', turn1Type: 'landing', turn2Type: 'landing', mergeLandings: merge, treadsLegA: 8, treadsLegB: 0, treadsLegC: 8, stairWidth: 1162, stairWidthC: 1150, stairWidthB: 1013, totalRise: 3440, uFlightGapMm: 0, stairwellManualCounts: true, stairwellSideBMm: 2580, stairwellSideCMm: 3320, stairwellSideAState: 'free', stairwellSideBState: 'rigid', stairwellSideCState: 'main' });
+    const b = buildStaircase(config);
+    assert.ok(Math.abs(sides(b).B - 2580) <= 1, `B ${sides(b).B}`);
+    assert.equal(b.stairwell.diagnostics.length, 0);
+    assert.ok(Math.abs(b.fullConfig.uFlightGapMm - 268) < 1e-6, `gap ${b.fullConfig.uFlightGapMm}`);
+    assert.equal(b.fullConfig.treadsLegB, 0, 'no tread put back between the landings');
+    assert.equal(b.fullConfig.stairWidth, 1162, 'met without narrowing the stair');
+    // the inner lines of A and C stand the gap apart
+    const xs = b.planLayout.innerFullPath.map((p) => p.x);
+    assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - 268) < 1e-6);
+    // AUTO in the panel (a driven field), and the values copied back give the same stair
+    assert.ok(stairwellDrivenFields(config).includes('uFlightGapMm'));
+    const { turnSplitOffsetsMm, ...copied } = b.stairwellFit.values;
+    assert.deepEqual(buildStaircase({ ...config, ...copied }).stairwellFit.values, b.stairwellFit.values);
+  });
+
+test('a landing U with a tread between the landings keeps its gap as set (the width / counts meet B, as before)', () => {
+  const config = base({ stairType: 'U', turnDirection: 'right', turn1Type: 'landing', turn2Type: 'landing', mergeLandings: false, treadsLegA: 8, treadsLegB: 1, treadsLegC: 8, stairWidth: 1162, stairWidthC: 1150, totalRise: 3440, uFlightGapMm: 0, stairwellManualCounts: true, stairwellSideBMm: 2580, stairwellSideCMm: 3320, stairwellSideAState: 'free', stairwellSideBState: 'rigid', stairwellSideCState: 'main' });
+  assert.ok(!stairwellDrivenFields(config).includes('uFlightGapMm'));
+  assert.equal(buildStaircase(config).fullConfig.uFlightGapMm, 0);
 });
