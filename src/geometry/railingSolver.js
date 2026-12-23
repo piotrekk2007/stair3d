@@ -53,7 +53,7 @@ export { applyRailingPostEdit, sanitizeRailingPostEdits } from './railingPostEdi
 export const RAILING_SIDES = Object.freeze(['outer', 'inner']);
 
 // The handrail's section kind: the Socha balustrade's stepped profile (user request 2026-11-24, geometry/sochaStyle.js —
-// its lower part narrower, `socha` = the step's sizes) or the chosen rect / round. Width / height stay
+// its lower part narrower, `socha` = the step's sizes) or the chosen rect / round / omega (omegaHandrail.js). Width / height stay
 // railingHandrailWidthMm / HeightMm (the Socha type sets them to its 60 × 70 in the panel).
 export function handrailShapeOf(config) {
   if (config.railingStyle !== 'socha') return { shape: config.railingHandrailShape };
@@ -66,6 +66,7 @@ export const HANDRAIL_PRESETS = Object.freeze([
   { id: '68x45', label: '68 x 45 (min. BWF)', shape: 'rect', width: 68, height: 45 },
   { id: '40x50', label: '40 x 50', shape: 'rect', width: 40, height: 50 },
   { id: '60x60', label: '60 x 60', shape: 'rect', width: 60, height: 60 },
+  { id: 'omega60', label: 'omega 60 x 60', shape: 'omega', width: 60, height: 60 },
   { id: 'round50', label: 'okrągła Ø 50', shape: 'round', width: 50, height: 50 },
   { id: 'round40', label: 'okrągła Ø 40', shape: 'round', width: 40, height: 40 },
 ]);

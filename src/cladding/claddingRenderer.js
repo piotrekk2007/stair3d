@@ -7,6 +7,8 @@ import { applyAppearanceToMaterials, defaultAppearance } from '../scene/appearan
 import { insetExposed, profileRings } from './starterProfile.js';
 import { GLASS_TINTS } from './balustradeModel.js';
 import { sochaPostParts, sochaHandrailOutline } from '../geometry/sochaStyle.js';
+import { omegaHandrailOutline } from '../geometry/omegaHandrail.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // A solid between a plan outline's top and bottom heights (one height per outline point); plan (x, y) at z → three
 // (x, z, −y). The outline is made counter-clockwise.
@@ -314,7 +316,8 @@ function column(at, z0, z1, size, material) {
 // A handrail piece with any outline round its axis (the Socha balustrade's stepped profile — sochaStyle.js, user request
 // 2026-11-24): [{u across, w up}] swept from a to b, each end square, PLUMB (true) or cut by a plane ({point, normal}),
 // as railPiece; every face wound outward
-function profiledRailPiece(a, b, outline, material, cutA, cutB) {
+// (`smooth`: a profile with curves — their chords shaded as one surface)
+function profiledRailPiece(a, b, outline, material, cutA, cutB, smooth = false) {
   const A = new THREE.Vector3(a.x, a.z, -a.y);
   const B = new THREE.Vector3(b.x, b.z, -b.y);
   const u = B.clone().sub(A).normalize();
@@ -357,7 +360,7 @@ function profiledRailPiece(a, b, outline, material, cutA, cutB) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
-  return new THREE.Mesh(g, material);
+  return new THREE.Mesh(smooth ? toCreasedNormals(g, Math.PI / 6) : g, material);
 }
 
 // a Socha post (sochaStyle.js): the plinth, the fluted shaft, the stepped cap — one mesh
@@ -543,12 +546,14 @@ export function renderCladdingStair(built, { riserMaterial: riserMat = null, roo
   const railing = new THREE.Group();
   railing.name = 'Railing';
   for (const s of built.balustrade?.sections || []) {
-    // (the Socha balustrade's stepped profile — sochaStyle.js)
-    const sochaOutline = s.handrailProfile?.kind === 'socha' ? sochaHandrailOutline(config.handrailWidthMm, config.handrailHeightMm, s.handrailProfile) : null;
+    // (the Socha balustrade's stepped profile — sochaStyle.js —, the omega — omegaHandrail.js)
+    const kind = s.handrailProfile?.kind;
+    const outline =
+      kind === 'socha' ? sochaHandrailOutline(config.handrailWidthMm, config.handrailHeightMm, s.handrailProfile) : kind === 'omega' ? omegaHandrailOutline(config.handrailWidthMm, config.handrailHeightMm) : null;
     for (let k = 1; k < s.handrail.length; k++) {
       const cutA = k === 1 && (s.cuts?.start || s.plumb?.start);
       const cutB = k === s.handrail.length - 1 && (s.cuts?.end || s.plumb?.end);
-      const piece = sochaOutline ? profiledRailPiece(s.handrail[k - 1], s.handrail[k], sochaOutline, MATERIALS.railing, cutA, cutB) : railPiece(s.handrail[k - 1], s.handrail[k], config.handrailWidthMm, config.handrailHeightMm, MATERIALS.railing, cutA, cutB);
+      const piece = outline ? profiledRailPiece(s.handrail[k - 1], s.handrail[k], outline, MATERIALS.railing, cutA, cutB, kind === 'omega') : railPiece(s.handrail[k - 1], s.handrail[k], config.handrailWidthMm, config.handrailHeightMm, MATERIALS.railing, cutA, cutB);
       railing.add(Object.assign(piece, { name: `Handrail-${s.id}-${k}` }));
     }
     for (const b of s.balusters) {
@@ -621,7 +626,11 @@ export function renderCladdingStair(built, { riserMaterial: riserMat = null, roo
   // the wall handrails (balustradeModel.js wallRail): the handrail, each bracket an arm off the wall under it + a stub
   // up to its underside and a round plate on the wall
   for (const w of built.balustrade?.wallRails || []) {
-    for (let k = 1; k < w.handrail.length; k++) railing.add(Object.assign(beam(w.handrail[k - 1], w.handrail[k], config.handrailWidthMm, config.handrailHeightMm, MATERIALS.railing), { name: `WallRail-${w.id}-${k}` }));
+    const outline = w.handrailProfile?.kind === 'omega' ? omegaHandrailOutline(config.handrailWidthMm, config.handrailHeightMm) : null;
+    for (let k = 1; k < w.handrail.length; k++) {
+      const piece = outline ? profiledRailPiece(w.handrail[k - 1], w.handrail[k], outline, MATERIALS.railing, null, null, true) : beam(w.handrail[k - 1], w.handrail[k], config.handrailWidthMm, config.handrailHeightMm, MATERIALS.railing);
+      railing.add(Object.assign(piece, { name: `WallRail-${w.id}-${k}` }));
+    }
     for (const b of w.brackets) {
       const armZ = b.z - 30;
       railing.add(Object.assign(beam({ ...b.wall, z: armZ }, { ...b.rail, z: armZ }, 12, 12, steelFixing), { name: 'WallRailBracket' }));

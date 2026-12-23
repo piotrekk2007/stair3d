@@ -26,6 +26,7 @@ const ALLOWED_SHARED = new Set([
   'geometry/tolerances.js',
   'geometry/rectUnion.js',
   'geometry/sochaStyle.js', // the Socha balustrade's shapes, pure numbers (user request 2026-11-24 — both modules)
+  'geometry/omegaHandrail.js', // the omega handrail's section, pure numbers (user request 2026-12-23 — both modules)
   'takeoff/boardPricing.js',
   'takeoff/priceListFile.js',
   'takeoff/pricing.js',

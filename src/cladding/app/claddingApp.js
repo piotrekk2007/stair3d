@@ -39,6 +39,7 @@ import { buildCladdingDXF } from '../export/claddingDxf.js';
 import { buildCutList, cutListToCSV } from '../export/cutList.js';
 import { buildProductionOrder, productionOrderHTML } from '../export/productionOrder.js';
 import { trimNoseWidthMm, trimBoardDepthMm } from '../openingTrimModel.js';
+import { OMEGA_DEFAULTS } from '../../geometry/omegaHandrail.js';
 import { snapOpeningCorner } from '../openingEdit.js';
 import { claddingClientScene, claddingClientFacts } from '../export/clientModel.js';
 import { sceneToGLB, sceneToUSDZ, arrayBufferToBase64, clientViewerHTML } from '../../export/clientModelExport.js';
@@ -457,6 +458,21 @@ export function mountCladdingApp(rootEl, host = {}) {
   live(loop.add(proxy, 'loopHeightMm', 50, 1200, 10).name('Oczko: wysokość (zewn.) [mm]'));
   live(loop.add(proxy, 'loopColor', Object.fromEntries(Object.entries(LOOP_COLORS).map(([k, l]) => [l, k]))).name('Kolor (malowanie proszkowe)'));
   loop.close();
+  // the handrail's section (user request 2026-12-23): choosing the omega sets its 60 × 60, the sizes below still change it
+  rail
+    .add(proxy, 'handrailShape', { prostokątna: 'rect', omega: 'omega' })
+    .name('Poręcz: kształt')
+    .onChange((v) => {
+      change((c) => {
+        c.handrailShape = v;
+        if (v === 'omega') {
+          c.handrailWidthMm = OMEGA_DEFAULTS.widthMm;
+          c.handrailHeightMm = OMEGA_DEFAULTS.heightMm;
+        }
+      });
+      gui.controllersRecursive().forEach((ctl) => ctl.updateDisplay());
+    })
+    .domElement.title = 'Omega: zaokrąglona góra, przewężenie na palce, płaska stopka (60 × 60). Przy typie balustrady „Socha” poręcz ma zawsze profil Socha.';
   live(rail.add(proxy, 'handrailWidthMm', 20, 150, 1).name('Poręcz: szerokość [mm]'));
   live(rail.add(proxy, 'handrailHeightMm', 20, 150, 1).name('Poręcz: wysokość [mm]'));
   live(rail.add(proxy, 'railingInsetMm', 0, 300, 1).name('Oś od końca stopnia [mm]'));

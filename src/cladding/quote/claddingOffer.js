@@ -242,9 +242,10 @@ function railingFact(built) {
   const count = `${secs.length} ${secs.length === 1 ? 'odcinek' : 'odcinki'}`;
   // (the Socha type — user request 2026-11-24: its posts and its handrail)
   const sochaText = config.railingStyle === 'socha' ? 'typ Socha (słupy z podstawą, frezami i czapką, poręcz profilowana)' : null;
-  if (kinds.size === 1) return secs[0].harp ? `${harpText(secs[0].harp)} (${count})` : `${count} (${INFILL_NAMES[secs[0].infill] || 'tralki'}; ${sochaText || `słupy: ${CAP_NAMES[config.postCap]}`})`;
+  const omegaRail = secs.some((s) => !s.harp && s.handrailProfile?.kind === 'omega') ? '; poręcz o profilu omega' : '';
+  if (kinds.size === 1) return secs[0].harp ? `${harpText(secs[0].harp)} (${count})` : `${count} (${INFILL_NAMES[secs[0].infill] || 'tralki'}; ${sochaText || `słupy: ${CAP_NAMES[config.postCap]}`}${omegaRail})`;
   const where = (s) => (s.kind === 'antresola' ? 'antresola' : `bieg ${s.key.flight + 1} ${s.key.side === 'left' ? 'L' : 'P'}`);
-  return secs.map((s) => `${where(s)}: ${s.harp ? harpText(s.harp) : INFILL_NAMES[s.infill] || 'tralki'}`).join('; ');
+  return secs.map((s) => `${where(s)}: ${s.harp ? harpText(s.harp) : INFILL_NAMES[s.infill] || 'tralki'}`).join('; ') + omegaRail;
 }
 
 // the facts left out of the printed offer (user request 2026-12-08: the riser height and the total rise are not for the

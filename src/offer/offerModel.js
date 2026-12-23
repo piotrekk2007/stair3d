@@ -271,7 +271,7 @@ export function stairFacts(config, derived, extras = {}) {
     concreteRange(config, derived.numTreads)
       ? ['Bieg betonowy', `${concreteRangeText(concreteRange(config, derived.numTreads), derived.numTreads)} — stopnie drewniane na betonie`]
       : null,
-    ['Balustrada', !config.railingEnabled ? 'nie' : `${RAILING_INFILL_LABELS[config.railingInfill]?.(config) || 'tak (tralki)'}${config.railingStyle === 'socha' ? ' — typ Socha (słupy z podstawą, frezami i czapką, poręcz profilowana)' : ''}`],
+    ['Balustrada', !config.railingEnabled ? 'nie' : `${RAILING_INFILL_LABELS[config.railingInfill]?.(config) || 'tak (tralki)'}${config.railingStyle === 'socha' ? ' — typ Socha (słupy z podstawą, frezami i czapką, poręcz profilowana)' : config.railingHandrailShape === 'omega' ? ' — poręcz o profilu omega' : ''}`],
     extras.material ? ['Drewno', extras.material] : null,
   ].filter(Boolean);
   const comfort = [

@@ -50,6 +50,8 @@ function nosingMaterial(blank, settings, board) {
  */
 export function buildCladdingQuote(built, settings) {
   const { config, concrete, cladding } = built;
+  // (the omega handrail — geometry/omegaHandrail.js: priced per mb as any handrail, named in the line)
+  const omegaDims = (rail) => (rail.handrailProfile?.kind === 'omega' ? `, omega ${Math.round(config.handrailWidthMm)} × ${Math.round(config.handrailHeightMm)} mm` : '');
   const pricing = settings.boardPricing || createDefaultBoardPricing();
   const rate = new Map(settings.labour.map((r) => [r.id, r]));
   const lines = [];
@@ -167,7 +169,7 @@ export function buildCladdingQuote(built, settings) {
     // table by its section, per piece or per mb of its height — takeoff/boardPricing.js postPrices)
     // (the Socha balustrade — user request 2026-11-24: its handrail and its posts each their own price)
     const sochaRail = s.handrailProfile?.kind === 'socha';
-    lines.push({ id: `${s.id}-handrail`, group: 'Balustrada', name: `Poręcz${sochaRail ? ' Socha' : ''} — ${where}`, qty: mb, unit: 'mb', dims: `${Math.round(s.lengthMm)} mm${sochaRail ? `, ${Math.round(config.handrailWidthMm)}/${Math.round(s.handrailProfile.bottomWidthMm)} × ${Math.round(config.handrailHeightMm)} mm` : ''}`, material: perUnit(priceOf(settings, sochaRail ? 'railing-handrail-socha' : 'railing-handrail'), mb, 'mb'), labour: s.kind === 'antresola' ? labour('railing-antresola', mb) : labour('railing-stairs', s.treadCount) });
+    lines.push({ id: `${s.id}-handrail`, group: 'Balustrada', name: `Poręcz${sochaRail ? ' Socha' : ''} — ${where}`, qty: mb, unit: 'mb', dims: `${Math.round(s.lengthMm)} mm${sochaRail ? `, ${Math.round(config.handrailWidthMm)}/${Math.round(s.handrailProfile.bottomWidthMm)} × ${Math.round(config.handrailHeightMm)} mm` : omegaDims(s)}`, material: perUnit(priceOf(settings, sochaRail ? 'railing-handrail-socha' : 'railing-handrail'), mb, 'mb'), labour: s.kind === 'antresola' ? labour('railing-antresola', mb) : labour('railing-stairs', s.treadCount) });
     if (s.balusters.length) lines.push({ id: `${s.id}-balusters`, group: 'Balustrada', name: `Tralki — ${where}`, qty: s.balusters.length, unit: 'szt.', dims: `${Math.round(Math.max(...s.balusters.map((b) => b.topZ - b.bottomZ)))} mm (najdłuższa)`, material: perUnit(priceOf(settings, 'railing-baluster'), s.balusters.length, 'szt.'), labour: null });
     // metal balusters with a loop (user request 2026-11-23): per piece, two prices — the module's own
     if (s.metalBalusters?.length) {
@@ -202,7 +204,7 @@ export function buildCladdingQuote(built, settings) {
   for (const w of built.balustrade?.wallRails || []) {
     const where = `bieg ${w.key.flight + 1}, ${w.key.side === 'left' ? 'lewa' : 'prawa'}`;
     const mb = round2(w.lengthMm / 1000);
-    lines.push({ id: `${w.id}-handrail`, group: 'Balustrada', name: `Poręcz przyścienna — ${where}${config.wallRailReturn ? ' (końce do ściany)' : ''}`, qty: mb, unit: 'mb', dims: `${Math.round(w.lengthMm)} mm`, material: perUnit(priceOf(settings, 'railing-handrail'), mb, 'mb'), labour: labour('wall-rail', mb) });
+    lines.push({ id: `${w.id}-handrail`, group: 'Balustrada', name: `Poręcz przyścienna — ${where}${config.wallRailReturn ? ' (końce do ściany)' : ''}`, qty: mb, unit: 'mb', dims: `${Math.round(w.lengthMm)} mm${omegaDims(w)}`, material: perUnit(priceOf(settings, 'railing-handrail'), mb, 'mb'), labour: labour('wall-rail', mb) });
     lines.push({ id: `${w.id}-brackets`, group: 'Balustrada', name: `Uchwyty poręczy przyściennej — ${where}`, qty: w.brackets.length, unit: 'szt.', dims: `co maks. ${config.wallRailBracketSpacingMm} mm`, material: perUnit(priceOf(settings, 'railing-wall-bracket'), w.brackets.length, 'szt.'), labour: null });
   }
   // the LED lighting: the strip and its profile per mb (the shared list), the power supply from the table by power

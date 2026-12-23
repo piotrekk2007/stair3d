@@ -13,6 +13,7 @@ import { withWoodGrainUVs, textureOffsetFor } from '../scene/woodGrain.js';
 import { buildPrism, planToWorld } from './geometryUtils.js';
 import { ROTULE_DIAMETER_MM } from './railingGlass.js';
 import { sochaHandrailOutline } from './sochaStyle.js';
+import { omegaHandrailOutline } from './omegaHandrail.js';
 
 const ROUND_SEGMENTS = 16;
 
@@ -31,6 +32,7 @@ function toWorld(p) {
 const PLUMB_CUT_MAX_SLOPE = 5; // tan(~79°)
 const MITRE_MIN_BISECTOR = 0.2; // |d₁ + d₂| below this (a near hairpin): square cuts instead
 const JOIN_MATCH_MM = 0.5;
+const SMOOTH_MIN_COS = Math.cos((30 * Math.PI) / 180); // side faces turning less than this are one curve
 
 const v3 = (x, y, z) => ({ x, y, z });
 const sub3 = (a, b) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -58,6 +60,7 @@ function cutNormal(dir, other) {
 
 // The profile's outline round the axis: [{u (across), w (up)}], counter-clockwise looking along the axis.
 function profileOutline(shape, width, height) {
+  if (shape === 'omega') return omegaHandrailOutline(width, height);
   if (shape === 'round') return Array.from({ length: ROUND_SEGMENTS }, (_, k) => ({ u: (width / 2) * Math.cos((2 * Math.PI * k) / ROUND_SEGMENTS), w: (width / 2) * Math.sin((2 * Math.PI * k) / ROUND_SEGMENTS) }));
   return [
     { u: -width / 2, w: -height / 2 },
@@ -99,6 +102,14 @@ export function handrailPieceSolid(piece, handrail, prev = null, next = null) {
           const q = outline[(k + 1) % outline.length];
           return unit3(add3(mul3(across, q.w - p.w), mul3(up, -(q.u - p.u))));
         });
+  // the omega's curves: at a corner where the two side faces turn only a little (a curve's chord) the normal is shared
+  const cornerNormals =
+    handrail.shape === 'omega'
+      ? edgeNormals.map((n, k) => {
+          const prevN = edgeNormals[(k + edgeNormals.length - 1) % edgeNormals.length];
+          return dot3(n, prevN) >= SMOOTH_MIN_COS ? unit3(add3(n, prevN)) : null;
+        })
+      : null;
   // each corner's line a + o + t·d, cut by the plane through the piece's end point with that end's normal
   const onPlane = (origin, o, n) => add3(add3(origin, o), mul3(d, -dot3(o, n) / dot3(d, n)));
   return {
@@ -109,6 +120,7 @@ export function handrailPieceSolid(piece, handrail, prev = null, next = null) {
     round: handrail.shape === 'round',
     radial: offsets.map(unit3),
     edgeNormals,
+    cornerNormals,
     outline2d: outline,
   };
 }
@@ -143,7 +155,7 @@ function solidGeometry(solid) {
     const k2 = (k + 1) % n;
     const [s0, s1, e0, e1] = [solid.start[k], solid.start[k2], solid.end[k], solid.end[k2]];
     const face = solid.edgeNormals ? solid.edgeNormals[k] : unit3(add3(solid.radial[k], solid.radial[k2]));
-    const [n0, n1] = solid.round ? [solid.radial[k], solid.radial[k2]] : [face, face];
+    const [n0, n1] = solid.round ? [solid.radial[k], solid.radial[k2]] : [solid.cornerNormals?.[k] || face, solid.cornerNormals?.[k2] || face];
     tri(s0, s1, e1, n0, n1, n1, face);
     tri(s0, e1, e0, n0, n1, n0, face);
   }
@@ -159,7 +171,7 @@ function solidGeometry(solid) {
   return g;
 }
 
-function handrailPieceGeometry(pieces, i, handrail) {
+export function handrailPieceGeometry(pieces, i, handrail) {
   const { prev, next } = joinedNeighbours(pieces, i);
   const solid = handrailPieceSolid(pieces[i], handrail, prev, next);
   return solid ? solidGeometry(solid) : null;

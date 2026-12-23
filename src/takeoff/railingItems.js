@@ -15,6 +15,7 @@ import { wasteFactorFor } from './wasteFactors.js';
 import { RAILING_WALL_BRACKET_SPACING_MM } from '../geometry/railingSolver.js';
 import { sideShort } from '../util/sideNames.js';
 import { sochaHandrailArea } from '../geometry/sochaStyle.js';
+import { omegaHandrailArea } from '../geometry/omegaHandrail.js';
 // the Socha balustrade's handrail (user request 2026-11-24): its own price per running metre
 export const RAILING_HANDRAIL_SOCHA_MATERIAL_ID = 'railing-handrail-socha';
 
@@ -88,15 +89,19 @@ const sideLabel = (side, config) => sideShort(side, config);
 
 function sectionArea(shape, a, b, socha = null) {
   if (shape === 'socha') return sochaHandrailArea(a, b, socha || {});
+  if (shape === 'omega') return omegaHandrailArea(a, b);
   return shape === 'round' ? (Math.PI * a * a) / 4 : a * b;
 }
+
+// the handrail's section in words (rect / round / omega)
+const sectionLabel = (shape, a, b) => (shape === 'round' ? `Ø ${a}` : `${shape === 'omega' ? 'omega ' : ''}${a} × ${b}`);
 
 function handrailItems(section, config, wasteFactors) {
   const items = [];
   const { shape, widthMm, heightMm, socha } = section.handrail;
   const sochaRail = shape === 'socha';
   const railMaterialId = sochaRail ? RAILING_HANDRAIL_SOCHA_MATERIAL_ID : RAILING_HANDRAIL_MATERIAL_ID;
-  const sectionText = sochaRail ? `Socha ${widthMm}/${socha?.bottomWidthMm ?? ''} × ${heightMm}` : shape === 'round' ? `Ø ${widthMm}` : `${widthMm} × ${heightMm}`;
+  const sectionText = sochaRail ? `Socha ${widthMm}/${socha?.bottomWidthMm ?? ''} × ${heightMm}` : sectionLabel(shape, widthMm, heightMm);
   section.runs.forEach((run, r) => {
     // A BENT run (railingSolver.js smoothRun) is ONE piece of handrail (bent/laminated to shape), however densely its
     // curve is sampled into chords — one item with its true length along the axis.
@@ -268,7 +273,7 @@ export function buildWallCapRailItems(concrete, config, wasteFactors = {}) {
           wasteFactor: wasteFactorFor(ELEMENT_TYPES.HANDRAIL, RAILING_HANDRAIL_MATERIAL_ID, wasteFactors),
           optional: true,
           status: TAKEOFF_ITEM_STATUS.OK,
-          notes: [`Poręcz ${run.mount === 'wall' ? 'przy ścianie (na uchwytach)' : 'na murku'} nad biegiem betonowym (${sideLabel(run.side, config)}), odcinek ${k} — prosty element o prawdziwej długości 3D; przekrój ${shape === 'round' ? `Ø ${widthMm}` : `${widthMm} × ${heightMm}`} mm.`],
+          notes: [`Poręcz ${run.mount === 'wall' ? 'przy ścianie (na uchwytach)' : 'na murku'} nad biegiem betonowym (${sideLabel(run.side, config)}), odcinek ${k} — prosty element o prawdziwej długości 3D; przekrój ${sectionLabel(shape, widthMm, heightMm)} mm.`],
         })
       );
     }

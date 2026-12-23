@@ -3,6 +3,7 @@ import { CONSTRUCTION_TYPE_LABELS_PL } from '../geometry/stringerModel.js';
 import { stateBadgeElement, setStateBadge, stateBadgeHTML } from './valueState.js';
 import { stepIndexFromElementId } from './selection.js';
 import { APPEARANCE_ELEMENTS, COLOR_PRESETS, FINISHES, FINISH_LABELS_PL, finishKey, METAL_ELEMENTS, METAL_PRESETS } from '../scene/appearance.js';
+import { OMEGA_DEFAULTS } from '../geometry/omegaHandrail.js';
 import { HANDRAIL_PRESETS, sanitizeRailingSections } from '../geometry/railingSolver.js';
 import { stairwellDrivenFields } from '../geometry/stairwellFit.js';
 import { floorDrivenFields } from '../geometry/floors.js';
@@ -745,7 +746,8 @@ export function createUI({
   live(socha.add(config, 'railingSochaBottomWidthMm', 20, 100, 1)).name('Poręcz: szerokość węższego dołu [mm]');
   socha.close();
   const handrailOptions = { '— własny —': '', ...Object.fromEntries(HANDRAIL_PRESETS.map((p) => [p.label, p.id])) };
-  const handrailProxy = { preset: HANDRAIL_PRESETS.find((p) => p.shape === config.railingHandrailShape && p.width === config.railingHandrailWidthMm && p.height === config.railingHandrailHeightMm)?.id ?? '' };
+  const handrailPresetId = () => HANDRAIL_PRESETS.find((p) => p.shape === config.railingHandrailShape && p.width === config.railingHandrailWidthMm && p.height === config.railingHandrailHeightMm)?.id ?? '';
+  const handrailProxy = { preset: handrailPresetId() };
   rail
     .add(handrailProxy, 'preset', handrailOptions)
     .name('Poręcz: profil (gotowy)')
@@ -759,7 +761,21 @@ export function createUI({
       onChange();
       (onCommit || onChange)();
     });
-  live(rail.add(config, 'railingHandrailShape', { prostokątna: 'rect', okrągła: 'round' })).name('Poręcz: kształt');
+  // (choosing the omega sets its 60 × 60 — user request 2026-12-23; the two sliders still change it)
+  const handrailShape = rail
+    .add(config, 'railingHandrailShape', { prostokątna: 'rect', okrągła: 'round', omega: 'omega' })
+    .name('Poręcz: kształt')
+    .onChange((v) => {
+      if (v === 'omega') {
+        config.railingHandrailWidthMm = OMEGA_DEFAULTS.widthMm;
+        config.railingHandrailHeightMm = OMEGA_DEFAULTS.heightMm;
+      }
+      handrailProxy.preset = handrailPresetId();
+      refreshUI(gui);
+      onChange();
+      (onCommit || onChange)();
+    });
+  handrailShape.domElement.title = 'Omega: zaokrąglona góra, przewężenie na palce, płaska stopka (60 × 60). Przy typie balustrady „Socha” poręcz ma zawsze profil Socha.';
   live(rail.add(config, 'railingHandrailWidthMm', 30, 100, 1)).name('Poręcz: szerokość / średnica [mm]');
   live(rail.add(config, 'railingHandrailHeightMm', 30, 100, 1)).name('Poręcz: wysokość [mm]');
   live(rail.add(config, 'railingHeightMm', 700, 1200, 10)).name('Góra poręczy nad linią nosków [mm]');

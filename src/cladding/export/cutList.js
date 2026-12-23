@@ -44,6 +44,7 @@ export function buildCutList(built, { species = '', cls = '' } = {}) {
     if (t.parts.boards) rows.push({ code: `PD-${no}-DP`, name: `Deski podłogowe — podest ${t.index + 1}`, qty: Math.round(area(t.parts.boards.outline) * 100) / 100, lengthMm: '', widthMm: '', thicknessMm: r0(config.floorboardThicknessMm), material: wood, notes: 'm²' });
   }
   // the balustrade's wood: the handrail per run (its developed length), balusters and posts per section
+  const omegaText = (rail) => (rail.handrailProfile?.kind === 'omega' ? 'omega ' : '');
   const handrailSize = `${r0(config.handrailWidthMm)} × ${r0(config.handrailHeightMm)} mm`;
   let n = 0;
   for (const s of built.balustrade?.sections || []) {
@@ -59,7 +60,7 @@ export function buildCutList(built, { species = '', cls = '' } = {}) {
       h.strips.forEach((st, k) => rows.push({ code: `LM-${n}${h.strips.length > 1 ? `-${k + 1}` : ''}`, name: `Listwa montażowa harfy (${st.ceiling === 'upper' ? 'sufit piętra' : 'spód stropu'}) — ${where}`, qty: 1, lengthMm: r0(st.lengthMm), widthMm: r0(st.widthMm), thicknessMm: r0(st.thicknessMm), material: wood, notes: 'na suficie, rurki dochodzą do niej' }));
       continue;
     }
-    rows.push({ code: `PR-${n}`, name: `Poręcz — ${where}`, qty: 1, lengthMm: r0(s.lengthMm), widthMm: r0(config.handrailWidthMm), thicknessMm: r0(config.handrailHeightMm), material: wood, notes: `przekrój ${handrailSize}${s.handrailProfile?.kind === 'socha' ? `, profil Socha — dół ${r0(s.handrailProfile.bottomWidthMm)} mm, góra ${r0(s.handrailProfile.topHeightMm)} mm wys.` : ''}` });
+    rows.push({ code: `PR-${n}`, name: `Poręcz — ${where}`, qty: 1, lengthMm: r0(s.lengthMm), widthMm: r0(config.handrailWidthMm), thicknessMm: r0(config.handrailHeightMm), material: wood, notes: `przekrój ${omegaText(s)}${handrailSize}${s.handrailProfile?.kind === 'socha' ? `, profil Socha — dół ${r0(s.handrailProfile.bottomWidthMm)} mm, góra ${r0(s.handrailProfile.topHeightMm)} mm wys.` : ''}` });
     if (s.balusters.length) {
       const len = Math.max(...s.balusters.map((b) => b.topZ - b.bottomZ));
       rows.push({ code: `TR-${n}`, name: `Tralki — ${where}`, qty: s.balusters.length, lengthMm: r0(len), widthMm: r0(config.balusterSizeMm), thicknessMm: r0(config.balusterSizeMm), material: wood, notes: `${config.balusterShape === 'round' ? 'okrągłe Ø' : 'kwadratowe '}${r0(config.balusterSizeMm)} mm; długość najdłuższej, docinane na miejscu` });
@@ -86,7 +87,7 @@ export function buildCutList(built, { species = '', cls = '' } = {}) {
   }
   for (const w of built.balustrade?.wallRails || []) {
     n += 1;
-    rows.push({ code: `PR-${n}`, name: `Poręcz przyścienna — bieg ${w.key.flight + 1}, ${side(w.key.side)}`, qty: 1, lengthMm: r0(w.lengthMm), widthMm: r0(config.handrailWidthMm), thicknessMm: r0(config.handrailHeightMm), material: wood, notes: `przekrój ${handrailSize}; uchwyty: ${w.brackets.length} szt.${config.wallRailReturn ? '; końce zawinięte do ściany' : ''}` });
+    rows.push({ code: `PR-${n}`, name: `Poręcz przyścienna — bieg ${w.key.flight + 1}, ${side(w.key.side)}`, qty: 1, lengthMm: r0(w.lengthMm), widthMm: r0(config.handrailWidthMm), thicknessMm: r0(config.handrailHeightMm), material: wood, notes: `przekrój ${omegaText(w)}${handrailSize}; uchwyty: ${w.brackets.length} szt.${config.wallRailReturn ? '; końce zawinięte do ściany' : ''}` });
   }
   return rows;
 }

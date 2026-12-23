@@ -132,6 +132,9 @@ export function createDefaultCladdingConfig() {
     railingMaxClearMm: 120, // between balusters (§ 298 — DO WERYFIKACJI)
     handrailWidthMm: 60,
     handrailHeightMm: 50,
+    // the handrail's section (user request 2026-12-23): 'rect' | 'omega' (geometry/omegaHandrail.js, 60 × 60) — a Socha
+    // balustrade has its own profile
+    handrailShape: 'rect',
     // the infill (user request 2026-11-04 — the self-supporting types): balusters (square / round), glass between posts,
     // glass on the concrete's side (point fixings, the handrail on the glass); glass sizes ASSUMPTION / DO WERYFIKACJI
     railingInfill: 'balusters', // 'balusters' | 'glass-posts' | 'glass-side' | 'harp' | 'metal-loop' — the default of every section
@@ -526,6 +529,7 @@ export function sanitizeCladdingConfig(raw) {
     railingMaxClearMm: num(c.railingMaxClearMm, d.railingMaxClearMm, 50, 300),
     handrailWidthMm: num(c.handrailWidthMm, d.handrailWidthMm, 20, 150),
     handrailHeightMm: num(c.handrailHeightMm, d.handrailHeightMm, 20, 150),
+    handrailShape: c.handrailShape === 'omega' ? 'omega' : 'rect',
     postSizeMm: num(c.postSizeMm, d.postSizeMm, 40, 250),
     postAboveHandrailMm: num(c.postAboveHandrailMm, d.postAboveHandrailMm, 0, 500),
     postCap: POST_CAPS.includes(c.postCap) ? c.postCap : 'none',

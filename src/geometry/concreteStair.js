@@ -425,5 +425,5 @@ export function buildConcreteModel({ planLayout, treadModels, openingOutline = n
   const mean = (z) => (Array.isArray(z) ? z.reduce((x, v) => x + v, 0) / z.length : z);
   const volumeM3 = [...blocks, ...walls].reduce((s, b) => s + polygonArea(b.outline) * (mean(b.topZ) - mean(b.bottomZ)), 0) / 1e9;
   return { fromIndex, fromTreadNo: fromIndex + 1, toIndex: range.to, toTreadNo: range.to + 1, part: range.from === 0 && range.to < last ? 'lower' : 'upper', slabThicknessMm: slab, blocks, walls, volumeM3,
-    capRails: capRails.map((r) => ({ ...r, widthMm: Number(config.railingHandrailWidthMm) || 40, heightMm: Number(config.railingHandrailHeightMm) || 60, shape: config.railingHandrailShape === 'round' ? 'round' : 'rect' })) };
+    capRails: capRails.map((r) => ({ ...r, widthMm: Number(config.railingHandrailWidthMm) || 40, heightMm: Number(config.railingHandrailHeightMm) || 60, shape: ['round', 'omega'].includes(config.railingHandrailShape) ? config.railingHandrailShape : 'rect' })) };
 }

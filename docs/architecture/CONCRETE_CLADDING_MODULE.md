@@ -847,6 +847,15 @@ on / off) and „📂 Wczytaj cały cennik” applies it (`applyCladdingPrices`,
 leaves the labour as it is, a concrete PROJECT file gives its whole quote's prices. The shared reader / writer is
 unchanged (the self-supporting side ignores the block). Test: `__tests__/priceListFile.test.js`.
 
+## The omega handrail (user request 2026-12-23, as built)
+
+As the self-supporting one (RAILING_MODEL.md „Poręcz omega”), the section from the shared `geometry/omegaHandrail.js` (added
+to the module's allowed shared list — pure numbers). `handrailShape` 'rect' | 'omega' („Poręcz: kształt” in „Balustrada i
+słupy” — the omega sets `handrailWidthMm` / `HeightMm` to 60 / 60). `balustradeModel.js plainHandrailProfile` →
+`handrailProfile.kind 'omega'` of the sections and of the wall handrails; a Socha balustrade keeps its own profile (its wall
+handrails stay plain). 3D by `profiledRailPiece` (`smooth`); priced as any handrail, the line's sizes, the cut list, the
+offer's „Balustrada” row and the production order (with the section drawn — `omegaSVG`) name it.
+
 ## The Socha balustrade (user request 2026-11-24, as built)
 
 As the self-supporting one (RAILING_MODEL.md „Balustrada Socha”), the shapes from the shared `geometry/sochaStyle.js`

@@ -324,7 +324,7 @@ export function createDefaultConfig() {
     railingEnabled: false,
     railingSections: [],
     railingHeightMm: 900, // mm, GÓRA poręczy nad linią nosków (linia przez czoła stopni)
-    railingHandrailShape: 'rect', // 'rect' | 'round'
+    railingHandrailShape: 'rect', // 'rect' | 'round' | 'omega' (geometry/omegaHandrail.js)
     railingHandrailWidthMm: 70, // mm, poprzecznie do biegu
     railingHandrailHeightMm: 40, // mm, w pionie
     railingBalusterShape: 'square', // 'square' | 'round'

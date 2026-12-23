@@ -348,6 +348,12 @@ Docs: [RAILING_MODEL.md](docs/architecture/RAILING_MODEL.md), [CANTILEVER_MODEL.
   `manualPostOverrides[id].style`, the Inspektor's „Typ słupa”; `postRenderer.js sochaMeshFor`, its stringer pockets not
   drawn). Priced on their own: `railing-post-socha` per piece (not the post table), `railing-handrail-socha` per mb
   (`takeoff/pricing.js`, the price editor). Otherwise a balustrade like any other.
+- **The omega handrail** (user request 2026-12-23, both modules; ONE section definition `geometry/omegaHandrail.js`, on
+  the concrete module's allowed list): a rounded top, a neck, a flat foot, 60 × 60 by default (`OMEGA_DEFAULTS`), scaled to
+  the handrail's width × height; proportions from a stock omega's drawing (neck 38 of 55 — DO WERYFIKACJI). A handrail
+  SHAPE, not a type: `railingHandrailShape: 'omega'` / concrete `handrailShape` (its wall handrails too); a Socha
+  balustrade keeps its own profile. Priced per mb as any handrail; its section 1:1 in the balustrade DXF and drawn in the
+  production order.
 - **Posts by hand** (`railingPostEdits.js`, user decision 2026-10-19): `config.railingPostEdits[section] = {added:
   [{id, s}], suppressed: [s]}` (s = plan mm along `section.path`). A hand-placed post (id `railing-post-<s>-m-<id>`,
   so `manualPostOverrides` size/height apply) cuts its run like any post (skipped + INFO `RAILING-POST-MANUAL-SKIPPED`

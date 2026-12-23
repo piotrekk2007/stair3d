@@ -16,6 +16,7 @@
 //    The connection of a post to the stair is outside this check.
 
 import { createDiagnostic } from '../diagnostics/diagnostic.js';
+import { omegaHandrailInertia } from '../geometry/omegaHandrail.js';
 import { EC5_FACTORS, LOAD_COMBINATION, designValue, timberClass } from './timberClasses.js';
 
 const KN_PER_M_TO_N_PER_MM = 1; // 1 kN/m = 1 N/mm
@@ -34,6 +35,11 @@ function railSection(handrail) {
   if (handrail.shape === 'round') {
     const d = handrail.widthMm;
     return { W: (Math.PI * d ** 3) / 32, I: (Math.PI * d ** 4) / 64, label: `Ø${d}` };
+  }
+  if (handrail.shape === 'omega') {
+    // (the profile's own section — its neck makes it weaker than the full rectangle)
+    const I = omegaHandrailInertia(handrail.widthMm, handrail.heightMm);
+    return { W: I / (handrail.widthMm / 2), I, label: `omega ${handrail.widthMm}×${handrail.heightMm}` };
   }
   // bending about the vertical axis: the horizontal dimension (width) is the "depth" of the section
   const b = handrail.heightMm;

@@ -8,6 +8,7 @@
 
 import { profileRings } from '../starterProfile.js';
 import { escapeHtml as esc } from '../../util/format.js';
+import { omegaHandrailOutline, omegaNeck } from '../../geometry/omegaHandrail.js';
 
 const r0 = (n) => Math.round(n);
 const pad = (n) => String(n).padStart(2, '0');
@@ -150,10 +151,11 @@ export function buildProductionOrder(built, quoteSettings = {}) {
   const harpStrips = sections.flatMap((s) => (s.harp?.strips || []).map((st) => ({ thicknessMm: st.thicknessMm, widthMm: st.widthMm, lengthMm: st.lengthMm })));
   if (harpStrips.length) groups.push({ title: `Listwy montażowe harfy ${woodName}`, note: 'łącznie w mb — cięte na montażu', lines: byRunningMetre(harpStrips, '') });
   const rails = [
-    ...sections.filter((s) => !s.harp).map((s) => ({ dims: dims3(config.handrailHeightMm, config.handrailWidthMm, s.lengthMm), note: `${s.kind === 'antresola' ? 'antresola' : `bieg ${s.key.flight + 1}, ${side(s.key.side)}`}${s.handrailProfile?.kind === 'socha' ? `, profil Socha (dół ${r0(s.handrailProfile.bottomWidthMm)}, góra ${r0(s.handrailProfile.topHeightMm)} wys.)` : ''}` })),
-    ...(built.balustrade?.wallRails || []).map((w) => ({ dims: dims3(config.handrailHeightMm, config.handrailWidthMm, w.lengthMm), note: `przyścienna, bieg ${w.key.flight + 1}, ${side(w.key.side)}, uchwyty ${w.brackets.length} szt.${config.wallRailReturn ? ', końce do ściany' : ''}` })),
+    ...sections.filter((s) => !s.harp).map((s) => ({ dims: dims3(config.handrailHeightMm, config.handrailWidthMm, s.lengthMm), note: `${s.kind === 'antresola' ? 'antresola' : `bieg ${s.key.flight + 1}, ${side(s.key.side)}`}${s.handrailProfile?.kind === 'socha' ? `, profil Socha (dół ${r0(s.handrailProfile.bottomWidthMm)}, góra ${r0(s.handrailProfile.topHeightMm)} wys.)` : s.handrailProfile?.kind === 'omega' ? ', profil omega' : ''}` })),
+    ...(built.balustrade?.wallRails || []).map((w) => ({ dims: dims3(config.handrailHeightMm, config.handrailWidthMm, w.lengthMm), note: `przyścienna, bieg ${w.key.flight + 1}, ${side(w.key.side)}, uchwyty ${w.brackets.length} szt.${config.wallRailReturn ? ', końce do ściany' : ''}${w.handrailProfile?.kind === 'omega' ? ', profil omega' : ''}` })),
   ];
-  if (rails.length) groups.push({ title: `Poręcze ${woodName}`, lines: grouped(rails) });
+  const omega = [...sections.filter((s) => !s.harp), ...(built.balustrade?.wallRails || [])].some((r) => r.handrailProfile?.kind === 'omega');
+  if (rails.length) groups.push({ title: `Poręcze ${woodName}`, ...(omega ? { drawing: { kind: 'omega', widthMm: config.handrailWidthMm, heightMm: config.handrailHeightMm } } : {}), lines: grouped(rails) });
   // --- the loose tongues
   const tongues = risers.filter((r) => r.tongues > 0).map((r) => ({ dims: `${r0(r.lengthMm)}`, qty: r.tongues, note: 'obce pióro — długość' }));
   if (tongues.length) groups.push({ title: 'Obce pióro (podstopnie dywanowe)', lines: grouped(tongues) });
@@ -197,12 +199,23 @@ function trimSVG(d) {
   return `<svg class="draw" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg"><polygon points="${poly}" fill="#f1dfc2" stroke="#3b2a1a" stroke-width="1.5"/><text x="${X(-W)}" y="${PAD + 4}">otwór</text><text x="${X(-W) - 3}" y="${Y(H / 2) + 5}" text-anchor="end">${r0(H)}</text><text x="${X(D) + 4}" y="${Y(H - T / 2) + 5}">${r0(T)}</text><text x="${X(-W)}" y="${Y(0) + 16}">nosek ${r0(W)} · deska ${r0(d.boardDepthMm)}</text></svg>`;
 }
 
+// the omega handrail's cross-section (geometry/omegaHandrail.js) with its width, height and neck
+function omegaSVG(d) {
+  const o = omegaHandrailOutline(d.widthMm, d.heightMm);
+  const X = (u) => PAD + (u + d.widthMm / 2) * S;
+  const Y = (w) => PAD + (d.heightMm / 2 - w) * S;
+  const neck = omegaNeck(d.widthMm, d.heightMm);
+  const w = X(d.widthMm / 2) + 40;
+  const h = Y(-d.heightMm / 2) + 22;
+  return `<svg class="draw" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg"><polygon points="${o.map((p) => `${X(p.u).toFixed(1)},${Y(p.w).toFixed(1)}`).join(' ')}" fill="#f1dfc2" stroke="#3b2a1a" stroke-width="1.5"/><line x1="${X(-neck.widthMm / 2).toFixed(1)}" y1="${Y(neck.w).toFixed(1)}" x2="${X(neck.widthMm / 2).toFixed(1)}" y2="${Y(neck.w).toFixed(1)}" stroke="#3b2a1a" stroke-width="0.8" stroke-dasharray="3 2"/><text x="${X(0)}" y="${(Y(neck.w) - 4).toFixed(1)}" text-anchor="middle">${r0(neck.widthMm)}</text><text x="${X(d.widthMm / 2) + 5}" y="${Y(0) + 5}">${r0(d.heightMm)}</text><text x="${X(0)}" y="${Y(-d.heightMm / 2) + 15}" text-anchor="middle">${r0(d.widthMm)}</text></svg>`;
+}
+
 /** The order as a printable page (A4, two columns, the sizes in the largest type). */
 export function productionOrderHTML(order, { projectName = '', date = new Date(), thicknessNote = '' } = {}) {
   const d = `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
   const body = order.groups
     .map((g) => {
-      const draw = g.drawing ? (g.drawing.kind === 'trim' ? trimSVG(g.drawing) : treadSVG(g.drawing)) : '';
+      const draw = g.drawing ? (g.drawing.kind === 'trim' ? trimSVG(g.drawing) : g.drawing.kind === 'omega' ? omegaSVG(g.drawing) : treadSVG(g.drawing)) : '';
       // (a box per line to tick off when it is made — user request 2026-11-05)
       const lines = g.lines.map((l) => `<div class="l"><span class="box"></span><b>${esc(l.dims)}</b>${l.type ? ` - <b>${esc(l.type)}</b>` : ''} - <b>${l.unit === 'mb' ? `${String(l.qty).replace('.', ',')} mb` : `${l.qty} szt.`}</b>${l.note ? ` <span class="nt">(${esc(l.note)})</span>` : ''}${l.codes.length ? `<div class="c">${esc(l.codes.join(', '))}</div>` : ''}</div>`).join('');
       return `<section><h2>${esc(g.title)}</h2>${g.note ? `<div class="gn${g.strong ? ' strong' : ''}">${esc(g.note)}</div>` : ''}${draw}${lines}</section>`;

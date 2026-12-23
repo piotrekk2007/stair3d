@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { wallBracketGeometries } from './railingRenderer.js';
+import { wallBracketGeometries, handrailPieceGeometry } from './railingRenderer.js';
 
 function blockGeometry({ outline, topZ, bottomZ }) {
   // plan (x, y) at height z → three (x, z, −y); the outline made counter-clockwise in plan
@@ -70,8 +70,15 @@ export function renderConcreteCapRails(concrete, material, metalMaterial = mater
   const group = new THREE.Group();
   group.name = 'Railing';
   concrete.capRails.forEach((run, r) => {
+    // (the omega profile: swept as the balustrade's handrail — railingRenderer.js)
+    // the run's points lie on the handrail's underside, the swept profile goes round its axis
+    const axis = run.points.map((p) => ({ x: p.x, y: p.y, z: p.z + run.heightMm / 2 }));
+    const pieces = axis.slice(1).map((end, k) => ({ start: axis[k], end }));
     for (let k = 1; k < run.points.length; k++) {
-      const mesh = railPiece(run.points[k - 1], run.points[k], run.widthMm, run.heightMm, material);
+      const omega = run.shape === 'omega' ? handrailPieceGeometry(pieces, k - 1, run) : null;
+      const mesh = omega ? new THREE.Mesh(omega, material) : railPiece(run.points[k - 1], run.points[k], run.widthMm, run.heightMm, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       mesh.name = `WallCapRail-${run.side}-${r}-${k - 1}`;
       group.add(mesh);
     }

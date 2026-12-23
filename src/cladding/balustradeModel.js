@@ -615,8 +615,9 @@ function section(line, config, ceiling) {
     plumb: { start: !mitreStart && h0 > line.s0 + 1e-6, end: !mitreEndPost && h1 < line.s1 - 1e-6 },
     // ...or mitred into a post (a plane: a point + its normal, plan x / y + z)
     cuts,
-    // the handrail's section: the Socha balustrade's stepped profile (sochaStyle.js) or a plain rectangle
-    handrailProfile: config.railingStyle === 'socha' ? { kind: 'socha', bottomWidthMm: config.sochaBottomWidthMm, topHeightMm: config.sochaTopHeightMm } : { kind: 'rect' },
+    // the handrail's section: the Socha balustrade's stepped profile (sochaStyle.js), the omega
+    // (omegaHandrail.js) or a plain rectangle
+    handrailProfile: config.railingStyle === 'socha' ? { kind: 'socha', bottomWidthMm: config.sochaBottomWidthMm, topHeightMm: config.sochaTopHeightMm } : plainHandrailProfile(config),
     posts: postModels,
     removedPosts: spots.filter((p) => removed.has(p.id)).map((p) => ({ id: p.id, s: p.s, at: line.at(p.s) })),
     balusters,
@@ -629,6 +630,10 @@ function section(line, config, ceiling) {
 }
 
 // --- the wall handrail (user request 2026-11-05) ----------------------------------------------------------------
+
+// a handrail's section outside the Socha profile: the omega (geometry/omegaHandrail.js, user request 2026-12-23) or a
+// plain rectangle; a wall handrail beside a Socha balustrade stays plain
+const plainHandrailProfile = (config) => ({ kind: config.handrailShape === 'omega' && config.railingStyle !== 'socha' ? 'omega' : 'rect' });
 
 /**
  * A handrail on brackets along a walled side (`wallRails[flight][side]`): its top `wallRailHeightMm` over the noses
@@ -686,7 +691,7 @@ function wallRail(run, config) {
   let lengthMm = 0;
   for (let k = 1; k < handrail.length; k++) lengthMm += Math.hypot(handrail[k].x - handrail[k - 1].x, handrail[k].y - handrail[k - 1].y, handrail[k].z - handrail[k - 1].z);
   const treadCount = pieces.filter((p) => !p.flat && p.s1 > s0 + 1 && p.s0 < s1 - 1).length;
-  return { id, runId: run.id, label: wallRunLabel(run), kind: 'wall', key: run.key, handrail, brackets, lengthMm, treadCount, outward: runOutward(run), s0, s1, runS0, runS1, fromMm: from, toMm: to, heightMm: edit.heightMm, return: edit.return, ends: { start: runPoint(run, s0, off), end: runPoint(run, s1, off) } };
+  return { id, runId: run.id, label: wallRunLabel(run), kind: 'wall', key: run.key, handrail, handrailProfile: plainHandrailProfile(config), brackets, lengthMm, treadCount, outward: runOutward(run), s0, s1, runS0, runS1, fromMm: from, toMm: to, heightMm: edit.heightMm, return: edit.return, ends: { start: runPoint(run, s0, off), end: runPoint(run, s1, off) } };
 }
 
 // --- the handrail cut back / lengthened at its ends ---------------------------------------------------------------

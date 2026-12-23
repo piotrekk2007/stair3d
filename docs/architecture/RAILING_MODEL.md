@@ -3,6 +3,20 @@
 Status: **etapy 1, 2 i 3a (kosztorys + walidacja) zaimplementowane** (bieg prosty, odcinki od–do, oba typy wangi, parametry, solver, render 3D,
 panel z tabelą odcinków, ostrzeżenie o błędnym odcinku w Walidacji; zakręty i podesty). Etap 3b: plan 2D zrobiony (warstwa balustrady + krańce odcinków z Inspektora) i DXF zrobiony (jeden arkusz); etap 4 (poręcz gięta, podporęcz) zrobiony. Decyzje z użytkownikiem są na końcu.
 
+## Poręcz omega (user request 2026-12-23)
+
+A handrail SHAPE beside rect / round: `railingHandrailShape: 'omega'` (folder 9 „Poręcz: kształt” — sets 60 × 60 — or the
+preset „omega 60 x 60”). The section in ONE pure module `geometry/omegaHandrail.js` (both modules):
+`omegaHandrailOutline(width, height)` (counter-clockwise, round the axis), `omegaHandrailArea`, `omegaHandrailInertia`
+(about the vertical axis), `omegaNeck`. Proportions read off a dimensioned drawing of a stock oak omega 55 × 50
+(treppenshop-dresden.de „Handrail Oak 55x50mm Omega”: neck 38, the foot's straight side 7), scaled to the handrail's
+size — at 60 × 60 the neck is 41,5 mm; DO WERYFIKACJI against the workshop's cutter. Read by `railingRenderer.js` (swept,
+its curves shaded smooth — `cornerNormals`), the handrail on a concrete flight's wall (`concreteStair.js capRails`),
+the takeoff (the section's own volume; price `railing-handrail` per mb), the structural check (its own W / I), the
+balustrade DXF (the section 1:1 per balustrade section) and the offer's „Balustrada” row. A Socha balustrade keeps its own
+profile. The post joint, bends and cuts as any handrail. Tests: `geometry/__tests__/omegaHandrail.test.js`,
+`cladding/__tests__/omegaHandrail.test.js`.
+
 ## Balustrada Socha (user request 2026-11-24)
 
 The user's photos: a post with a taller plinth a little wider than the shaft, one shallow flute on each face and a
