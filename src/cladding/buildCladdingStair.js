@@ -13,6 +13,7 @@ import { buildCladdingLed } from './ledModel.js';
 import { buildOpeningTrim } from './openingTrimModel.js';
 import { exitEdgeTest, exitNosingsAlongOpening } from './openingEdges.js';
 import { buildSideRuns } from './sideRuns.js';
+import { buildSoffit } from './soffitModel.js';
 
 /**
  * The concrete sizes behind the groups measured as FINISHED elements (user request 2026-11-05 — "gotowe stopnie": the
@@ -161,7 +162,9 @@ export function buildCladdingStair(rawConfig) {
   // the antresola nosing along the opening's whole exit edge (`exitNosingFullEdge`) — the opening first, the balustrade /
   // the trim / the LED / the quote read the nosing after this
   if (cfg.exitNosingFullEdge && slab?.opening?.length) cladding.exitNosing = exitNosingsAlongOpening(cladding.exitNosing || [], slab.opening, exitEdgeTest({ concrete }));
-  const built = { config, concrete, cladding, walls, sideWalls, sideWallBodies, slab, totalRise, finish };
+  // the concrete's smooth underside (the 3D draws it)
+  const soffit = buildSoffit(concrete, cfg.concreteSlabThicknessMm);
+  const built = { config, concrete, soffit, cladding, walls, sideWalls, sideWallBodies, slab, totalRise, finish };
   built.balustrade = buildBalustrade(built, cfg);
   // the opening's trim („fajka”) along the chosen opening edges
   built.openingTrim = buildOpeningTrim(built, cfg);

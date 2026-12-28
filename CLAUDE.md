@@ -621,7 +621,9 @@ the flights as a U landing's — `gapWall`, the zone's first winder's `gap` with
 named after the stairwell and the DIVISION point (user request 2026-12-28; `concreteModel.js zoneSplit`): 180° `wellWidthMm`
 wall to wall, `divisionMm` from flight 1's wall, `depthMm` from the end wall, `gapMm` (null = what the flights leave in
 the stairwell); 90° `divisionMm` / `divisionDepthMm`; numbered on a scheme over the fields (`winderScheme.js`); WARNINGs
-`CLAD-WINDER-SPLIT` / `CLAD-WINDER-SIZE`; a wooden outline's far crossings cut (`offsetEdgesDetailed MITRE_LIMIT`). Stage 3
+`CLAD-WINDER-SPLIT` / `CLAD-WINDER-SIZE`; a wooden outline's far crossings cut (`offsetEdgesDetailed MITRE_LIMIT`). The concrete's
+underside one smooth surface (`soffitModel.js buildSoffit` → `built.soffit`, user request 2026-12-29: straight under a flight,
+twisted under winders, folded at a landing) — the 3D, the walls under / above, the cover stringers, the linked headroom. Stage 3
 part 1 built: walls per flight / side (no side nosing there), floor-board landing (OSB + boards + nosing), the
 antresola nosing, the slab with the opening the headroom needs (union of tread rectangles; in 3D with its top floor finish `SlabFinish`, user report 2026-12-08); linking floors both ways
 (`floorStair.js claddingAsFloor`, registered in `referenceStair.js registerReferenceBuilder` by `main.js`). Stage 4

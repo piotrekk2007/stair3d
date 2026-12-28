@@ -125,12 +125,12 @@ export function buildSideWalls(concrete, config) {
     } else if (w.type === 'above') {
       // beside the stair, from the concrete's soffit (nothing under the flight) up to the slab / its height over the
       // noses
-      const soffit = dedupe(pieces.flatMap((p) => [{ s: p.s0, z: p.soffit.front }, { s: p.s1, z: p.soffit.back }]));
+      const soffit = dedupe(pieces.flatMap((p) => p.soffit));
       const top = w.heightAboveMm > 0 ? rakedTop(pieces, w.heightAboveMm, (p) => p.top) : [{ s: s0, z: concrete.exit.rawSlabTopZ }, { s: s1, z: concrete.exit.rawSlabTopZ }];
       out.push({ id: `wall-above-${run.id}`, kind: 'wall-above', key: run.key, polygon: dedupe([...soffit, ...[...top].reverse()]), bottom: soffit, top, origin: runPoint(run, 0), dir: run.frame.f, normal: outN, thicknessMm: T });
     } else if (w.type === 'under') {
       // under the flight's edge, its thickness under the stair, up to the concrete's soffit
-      const soffit = dedupe(pieces.flatMap((p) => [{ s: p.s0, z: p.soffit.front }, { s: p.s1, z: p.soffit.back }]));
+      const soffit = dedupe(pieces.flatMap((p) => p.soffit));
       const bottom = [{ s: s0, z: 0 }, { s: s1, z: 0 }];
       out.push({ id: `wall-under-${run.id}`, kind: 'wall-under', key: run.key, polygon: dedupe([...bottom, ...[...soffit].reverse()]), bottom, top: soffit, origin: runPoint(run, 0), dir: run.frame.f, normal: { x: -outN.x, y: -outN.y }, thicknessMm: T });
     }

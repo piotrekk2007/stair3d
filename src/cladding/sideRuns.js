@@ -5,22 +5,15 @@
 
 import { edgeWallKey, wallOn } from './surroundingsModel.js';
 import { finishThicknessMm } from './claddingModel.js';
+import { buildSoffit } from './soffitModel.js';
 
 const dot = (a, b) => a.x * b.x + a.y * b.y;
 
-/** The concrete's underside at an element's front / back line (as claddingRenderer.js draws it). */
-export function soffitAt(e, slabMm) {
-  const pitch = e.kind === 'step' ? Math.atan2(e.riseMm, e.goingMm) : 0;
-  const t = slabMm / Math.cos(pitch);
-  if (e.kind === 'step') return { front: Math.max(0, e.bottomZ - t), back: Math.max(0, e.topZ - t) };
-  const flat = e.kind === 'winder' ? Math.max(0, (e.bottomZ + e.topZ) / 2 - t) : Math.max(0, e.topZ - t);
-  return { front: flat, back: flat };
-}
-
 /**
  * @returns {{key: {flight, side}, id, seg, wall, walled: boolean, frame, u, pieces: {element, s0, s1, top, concreteTop,
- *   below, flat, soffit: {front, back}, wall}[]}[]}  one run per stretch of a (flight, side) under one wall (or none)
- *   that has pieces; `top` = the finished tread top, `below` =
+ *   below, flat, soffit: {s, z}[], wall}[]}[]}  one run per stretch of a (flight, side) under one wall (or none)
+ *   that has pieces; `soffit` = the concrete's underside along the piece, s rising (soffitModel.js); `top` = the
+ *   finished tread top, `below` =
  *   the finished top of the element before (or the floor finish), `u` = the side line's lateral position (the first
  *   piece's)
  */
@@ -44,6 +37,7 @@ export function buildSideRuns(concrete, config) {
   // between them, side B of a U, got no skirting): the landing's own frame (its incoming direction)
   for (const e of els) if (e.kind === 'landing' && e.frame && !frames.has(e.flight)) frames.set(e.flight, e.frame);
   const finishedTop = (e) => e.topZ + finishThicknessMm(e, config);
+  const soffit = buildSoffit(concrete, config.concreteSlabThicknessMm);
   const runs = new Map();
   els.forEach((e, i) => {
     const below = i === 0 ? config.floorFinishBottomMm : finishedTop(els[i - 1]);
@@ -81,9 +75,8 @@ export function buildSideRuns(concrete, config) {
       if (!runs.has(id)) runs.set(id, { key, frame, idBase, u: dot({ x: edge.a.x - frame.o.x, y: edge.a.y - frame.o.y }, frame.r), pieces: [] });
       const lo = Math.min(sa, sb);
       const hi = Math.max(sa, sb);
-      const soffit = soffitAt(e, config.concreteSlabThicknessMm);
       // (split where a wall ends part-way along it — each piece its wall; `cutStart` / `cutEnd` = that end is such a
-      // cut, not the element's own end; the soffit interpolated)
+      // cut, not the element's own end)
       const spans = config.wallIndex ? config.wallIndex.spansOf(e, edge) : [{ a: edge.a, b: edge.b, s0: sa, s1: sb, wall: wallOn(key, config, e.index) }];
       for (const sp of spans) {
         // (in this run's own frame — the wall index measures along the flight, which an end-wall run is not)
@@ -91,8 +84,9 @@ export function buildSideRuns(concrete, config) {
         const q1 = sp.b ? dot({ x: sp.b.x - frame.o.x, y: sp.b.y - frame.o.y }, frame.f) : sp.s1;
         const p0 = Math.min(q0, q1);
         const p1 = Math.max(q0, q1);
-        const at = (s) => soffit.front + (soffit.back - soffit.front) * ((s - lo) / (hi - lo || 1));
-        runs.get(id).pieces.push({ element: e, s0: p0, s1: p1, top: finishedTop(e), concreteTop: e.topZ, below, flat: e.kind === 'landing', soffit: { front: at(p0), back: at(p1) }, wall: sp.wall, cutStart: p0 > lo + 1e-6, cutEnd: p1 < hi - 1e-6 });
+        const under = soffit.of(e.index).line(sp.a ?? edge.a, sp.b ?? edge.b).map(({ t, z }) => ({ s: q0 + (q1 - q0) * t, z }));
+        if (q1 < q0) under.reverse();
+        runs.get(id).pieces.push({ element: e, s0: p0, s1: p1, top: finishedTop(e), concreteTop: e.topZ, below, flat: e.kind === 'landing', soffit: under, wall: sp.wall, cutStart: p0 > lo + 1e-6, cutEnd: p1 < hi - 1e-6 });
       }
     }
   });

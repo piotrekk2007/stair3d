@@ -45,6 +45,40 @@ export function prismGeometry(outline, bottomZ, topZ) {
   return g;
 }
 
+// A concrete element: level on top, its underside in slices with a height per point (soffitModel.js — a winder's is
+// twisted), shaded by the surface's own slope so the slices do not show
+function soffitSolidGeometry(outline, slices, topZ) {
+  const pos = [];
+  const nor = [];
+  const v = (p, z) => [p.x, z, -p.y];
+  const flat = (a, b, c) => {
+    const n = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2])).normalize();
+    pos.push(...a, ...b, ...c);
+    for (let k = 0; k < 3; k++) nor.push(n.x, n.y, n.z);
+  };
+  const faces = (pts) => THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p.x, p.y)), []);
+  for (const [a, b, c] of faces(outline)) flat(v(outline[a], topZ), v(outline[b], topZ), v(outline[c], topZ));
+  for (const { outline: pts, z, open, slopes } of slices) {
+    for (const t of faces(pts)) {
+      for (const k of [t[0], t[2], t[1]]) {
+        const l = Math.hypot(slopes[k].x, slopes[k].y, 1);
+        pos.push(...v(pts[k], z[k]));
+        nor.push(slopes[k].x / l, -1 / l, -slopes[k].y / l);
+      }
+    }
+    pts.forEach((p, k) => {
+      if (!open[k]) return;
+      const j = (k + 1) % pts.length;
+      flat(v(p, z[k]), v(pts[j], z[j]), v(pts[j], topZ));
+      flat(v(p, z[k]), v(pts[j], topZ), v(p, topZ));
+    });
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+
 // A solid through rings of the same point count, bottom to top ({pts, z}): the side faces between consecutive rings, a
 // cap at each end — a tread with a milled edge (starterProfile.js profileRings)
 export function loftGeometry(rings) {
@@ -459,30 +493,17 @@ export function renderCladdingStair(built, { riserMaterial: riserMat = null, roo
   const root = new THREE.Group();
   root.name = 'CladdingStair';
   const { concrete, cladding, config } = built;
-  const slab = config.concreteSlabThicknessMm;
   const concreteGroup = new THREE.Group();
   concreteGroup.name = 'Concrete';
   for (const e of concrete.elements) {
-    // the soffit: a slab of `slab` square to the pitch under a step (from the previous top at its front line to its own
-    // top at its back line), flat under a landing; never below the floor
-    const pitch = e.kind === 'step' ? Math.atan2(e.riseMm, e.goingMm) : 0;
-    const t = slab / Math.cos(pitch);
-    const frontBottom = Math.max(0, (e.kind === 'step' ? e.bottomZ : e.topZ) - t);
-    const backBottom = Math.max(0, e.topZ - t);
-    // a step: the soffit from its front line to its back line along the flight; a winder: level under its middle
-    // height (the zone's soffit is not modelled yet), a landing: level
-    const bottoms =
-      e.kind === 'step'
-        ? e.outline.map((p) => {
-            const v = (p.x - e.frame.o.x) * e.frame.f.x + (p.y - e.frame.o.y) * e.frame.f.y;
-            const k = e.v1 > e.v0 ? Math.min(1, Math.max(0, (v - e.v0) / (e.v1 - e.v0))) : 0;
-            return frontBottom + (backBottom - frontBottom) * k;
-          })
-        : e.kind === 'winder'
-          ? Math.max(0, (e.bottomZ + e.topZ) / 2 - t)
-          : backBottom;
-    const mesh = new THREE.Mesh(prismGeometry(e.outline, bottoms, e.topZ), concreteMaterial);
+    const mesh = new THREE.Mesh(soffitSolidGeometry(e.outline, built.soffit.of(e.index).slices, e.topZ), concreteMaterial);
     mesh.name = `Concrete-${e.index}`;
+    concreteGroup.add(mesh);
+  }
+  // the slab of the flight coming up to a landing, running on under it to its level underside
+  for (const w of built.soffit.wedges) {
+    const mesh = new THREE.Mesh(prismGeometry(w.outline, w.bottomZ, w.topZ), concreteMaterial);
+    mesh.name = `ConcreteFold-${w.index}`;
     concreteGroup.add(mesh);
   }
   // a starter step's support under its widening (inside its bent riser)

@@ -293,6 +293,22 @@ Plain 70 × 70 with a straight top: `postSizeMm` 70, `postCap` 'none' (the shaft
   (the winders' counted apart), the exit nosing, the posts, the handrail's length, the balusters.
 - Tests: `__tests__/measureImport.test.js` (the user's own sheet first).
 
+## The concrete's smooth underside (`soffitModel.js`, user request 2026-12-29)
+
+Every winder used to have its own level underside (a toothed slab), and a flight met a landing with an upright jump. Now
+one continuous surface, the ONE place of the rule (`buildSoffit(concrete, slabMm)` → `of(index)` {slices, at(p),
+line(p, q), minZ}, `wedges`; on `built.soffit`):
+- a run of steps: one straight plane parallel to the line through the corners the steps stand in, the slab's thickness
+  square to the pitch under the lowest corner (steps a few mm uneven leave it straight);
+- a winder: twisted between its front and back lines — the height by the share of the distance to each; at the edge
+  between two winders the plumb thickness (from the walkline's pitch) under the lower one, at the zone's ends the flights'
+  own heights; cut in slices of ≤ 4° for the drawing, shaded by the surface's own slope; the point at the dusza blunted 1 mm;
+- a landing: level; the flight coming up runs on under it to that level (`wedges`, 3D `ConcreteFold-<index>`), the one
+  leaving starts level. Two landings in a row keep their step. Never below the raw floor.
+Read by the 3D, the side runs (`piece.soffit` = [{s, z}] — the walls under / above the flight, the cover stringers' bottom)
+and the linked floor's headroom (`minZ` under every tread; the wedge under a landing is not counted there). An assumption
+of the drawing, as the slab's thickness: a real underside is not measured. Tests: `__tests__/soffit.test.js`.
+
 ## Winder warnings (2026-11-04, user request)
 
 `claddingModel.js winderDiagnostics` — WARNINGs only (the concrete is already there): `PL-LEGAL-C-01` (WT § 69 ust. 5:
@@ -384,7 +400,7 @@ purple), the clash findings (`REFERENCE-STAIR-HEADROOM`) in the module's list. T
 - `sideRuns.js buildSideRuns` — every (flight, side) unfolded: the pieces of the stair's edge along that line (a
   step's side, a landing's / zone's side by its direction, an L landing's back edge for the next flight; never the side
   a turning landing's next flight leaves from) with s along the flight, the finished top, the height below, the
-  concrete's soffit (`soffitAt`); `walled` from the walls. One source for the three elements below.
+  concrete's underside (`soffit`, soffitModel.js); `walled` from the walls. One source for the three elements below.
   The flight's frame (its s direction) = its first straight step's; a flight that is ONLY a winder zone (the stair
   starting with winders at a corner) takes the zone's own frame, and the flight after a zone the stair ENDS with (no
   step of its own) the zone's frame turned 90° its way (user report 2026-11-13: no skirting along the zone's wall —

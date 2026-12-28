@@ -3,7 +3,7 @@
 // (geometry/referenceStair.js buildReferenceModel — `fullConfig.totalRise / minHeadroom / referenceStair`,
 // `treadModels[] {stepId, index, outline, elevation {top, bottom}}`, `ceilingFit.openingOutline`, `postModels`,
 // `root`). Heights from the FINISHED floor (the self-supporting frame): the module's z (from the raw floor) less the
-// bottom floor finish. A tread's `elevation.bottom` = the concrete's underside under it (what a lower stair's headroom
+// bottom floor finish. A tread's `elevation.bottom` = the concrete's lowest underside under it (soffitModel.js — what a lower stair's headroom
 // is measured to).
 
 import { buildCladdingStair } from './buildCladdingStair.js';
@@ -12,28 +12,18 @@ import { renderCladdingStair } from './claddingRenderer.js';
 
 export { CLADDING_PROJECT_TYPE };
 
-/** The concrete's underside under an element (the lowest point of the soffit as drawn — claddingRenderer.js). */
-function undersideZ(e, slabMm) {
-  const pitch = e.kind === 'step' ? Math.atan2(e.riseMm, e.goingMm) : 0;
-  const t = slabMm / Math.cos(pitch);
-  if (e.kind === 'step') return Math.max(0, e.bottomZ - t);
-  if (e.kind === 'winder') return Math.max(0, (e.bottomZ + e.topZ) / 2 - t);
-  return Math.max(0, e.topZ - t);
-}
-
 /**
  * @param {object} built  buildCladdingStair's result
  * @param {{withRoot?: boolean}} opts  root = the 3D stair (no walls / slab — the other project has its own)
  */
 export function claddingAsFloor(built, { withRoot = false } = {}) {
-  const { config, concrete, cladding } = built;
+  const { config, cladding } = built;
   const dz = -config.floorFinishBottomMm;
-  const byIndex = new Map(concrete.elements.map((e) => [e.index, e]));
   const treadModels = cladding.treads.map((t) => ({
     stepId: `${t.kind}-${t.index}`,
     index: t.index,
     outline: t.outline,
-    elevation: { top: t.topZ + dz, bottom: undersideZ(byIndex.get(t.index), config.concreteSlabThicknessMm) + dz },
+    elevation: { top: t.topZ + dz, bottom: built.soffit.of(t.index).minZ + dz },
   }));
   let root = null;
   let slabMesh = null;

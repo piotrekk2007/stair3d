@@ -175,7 +175,7 @@ export function buildFinishBoards(concrete, config) {
     if (!run.walled && config.coverStringers?.[run.key.flight]?.[run.key.side]) {
       // the bottom along the concrete's soffit, the top under the treads (stepped — the side nosing over it) or above
       // the noses (raked — the treads butt into it)
-      const bottom = dedupe(pieces.flatMap((p) => [{ s: p.s0, z: p.soffit.front }, { s: p.s1, z: p.soffit.back }]));
+      const bottom = dedupe(pieces.flatMap((p) => p.soffit));
       const raked = config.coverStringerTop === 'raked';
       const top = raked ? rakedTop(pieces, config.coverStringerAboveMm, (p) => p.top) : steppedTop(pieces, 0, (p) => p.concreteTop);
       const polygon = dedupe([...bottom, ...[...top].reverse()]);
