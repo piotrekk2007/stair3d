@@ -438,8 +438,14 @@ export function sanitizeCladdingConfig(raw) {
         spaceAMm: nullableNum(g.spaceAMm, 300, 6000),
         spaceBMm: nullableNum(g.spaceBMm, 300, 6000),
         walklineOffsetMm: nullableNum(g.walklineOffsetMm, 50, 3000),
+        // the division point the winders turn round (user request 2026-12-28; concreteModel.js zoneSplit): from the
+        // incoming flight's wall, null = that flight's width; a 90° zone also from the wall ahead
+        divisionMm: nullableNum(g.divisionMm, 300, 5000),
+        ...(half ? {} : { divisionDepthMm: nullableNum(g.divisionDepthMm, 300, 5000) }),
         // (+ the wall in the gap between the flights, as a U landing's — user request 2026-12-03)
-        ...(half ? { depthMm: nullableNum(g.depthMm, 300, 5000), gapMm: num(g.gapMm, 0, 0, 3000), gapWall: g.gapWall === true, gapWallTop: g.gapWallTop === 'nose' ? 'nose' : 'slab', gapWallAboveMm: num(g.gapWallAboveMm, 900, 0, 3000) } : {}),
+        // (+ the stairwell wall to wall; the gap null = what the flights leave in it. A 0 without a stairwell width says
+        // the same as null — the older files' default, so a width typed in later gives the gap)
+        ...(half ? { depthMm: nullableNum(g.depthMm, 300, 5000), wellWidthMm: nullableNum(g.wellWidthMm, 600, 10000), gapMm: nullableNum(g.wellWidthMm, 600, 10000) === null ? nullableNum(g.gapMm, 0, 3000) || null : nullableNum(g.gapMm, 0, 3000), gapWall: g.gapWall === true, gapWallTop: g.gapWallTop === 'nose' ? 'nose' : 'slab', gapWallAboveMm: num(g.gapWallAboveMm, 900, 0, 3000) } : {}),
         edges,
       };
     })

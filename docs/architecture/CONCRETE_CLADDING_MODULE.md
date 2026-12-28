@@ -209,6 +209,32 @@ only (as DREWEX).
   a side's every stretch counted — a zone's dusza pieces and the steps are separate runs).
 - Tests: `__tests__/halfTurnWinders.test.js`.
 
+## The stairwell and the division point of a winder zone (user request 2026-12-28)
+
+„A, B and depth” were not clear. The zone's fields are now named after the stairwell and the point the winders turn
+round, each numbered as on the small scheme above them (`winderScheme.js winderSchemeSVG` / `zoneDimensions` — the zone
+as built, pure SVG):
+- 180°: ① szerokość klatki `wellWidthMm` (wall to wall), ② głębokość `spaceAMm` (the first winder's start → the end
+  wall), ③ głębokość przy biegu powrotnym `spaceBMm`; the division: ④ `divisionMm` from flight 1's wall, ⑤ `depthMm`
+  from the end wall, ⑥ rozsunięcie biegów `gapMm`.
+- 90°: ① szerokość `spaceBMm`, ② głębokość `spaceAMm`; ③ `divisionMm` from flight 1's wall, ④ `divisionDepthMm` from
+  the wall ahead.
+- Empty = automatic (`concreteModel.js zoneSplit`, the ONE place): the division at flight 1's width; with a stairwell
+  width given the gap = what the two flights leave in it (2250 − 1000 − 1000 = 250); without one the width = flights +
+  gap. The return flight stands at the stairwell's far wall. The division's depth = its distance from flight 1's wall,
+  never more than the given stairwell depths. `gapMm` null = automatic; an older file's 0 without a stairwell width is
+  read as null (the same stair), a 0 typed with a width stays 0.
+- The flights keep their own widths (their rows). WARNING `CLAD-WINDER-SPLIT`: a flight wider than the place the
+  division leaves it, or narrower by more than a side nosing; WARNING `CLAD-WINDER-SIZE`: a typed size that cannot be
+  used as typed (a depth less than the division's own, …) — what was taken instead.
+- Tests: `__tests__/winderDivision.test.js`.
+
+**A winder's wooden outline near the dusza** (`claddingModel.js offsetEdgesDetailed`, found 2026-12-28): two neighbouring
+edges nearly parallel cross far away — a spike 1.7 m long down the flight beside the zone, in the DXF / order / price
+too. A tip further from the concrete's corner than `MITRE_LIMIT` (3) × the larger offset is cut square there; edges
+running on almost straight step from one offset to the other at the corner; `dropSlits` takes out the dusza side running
+up and back along one line (the middle winder between touching flights). Tests: `__tests__/winderOutline.test.js`.
+
 ## Default posts (user decision 2026-12-07)
 
 Plain 70 × 70 with a straight top: `postSizeMm` 70, `postCap` 'none' (the shaft square to its top), `postGrooves` 0 —

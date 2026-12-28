@@ -9,6 +9,7 @@ import { skirtedSide } from '../schema.js';
 import { createDefaultCladdingConfig, sanitizeCladdingConfig, LANDING_TURNS, LANDING_TURN_LABELS, WINDER_TURN_LABELS, WALL_TYPE_LABELS } from '../schema.js';
 import { buildCladdingStair } from '../buildCladdingStair.js';
 import { expandSequence, signedOnZoneLine } from '../concreteModel.js';
+import { winderSchemeSVG, schemeNumber } from '../winderScheme.js';
 import { renderCladdingStair, setCladdingAppearance, roomPartVisible } from '../claddingRenderer.js';
 import { defaultAppearance, sanitizeAppearance, COLOR_PRESETS, FINISHES, FINISH_LABELS_PL, METAL_PRESETS, finishKey } from '../../scene/appearance.js';
 import { renderCladdingPlanSVG, claddingPlanBounds, claddingMeasureRefs } from '../claddingPlanRenderer.js';
@@ -191,7 +192,7 @@ export function mountCladdingApp(rootEl, host = {}) {
 
   // --- the sequence editor -------------------------------------------------------------------------------------
   const numIn = (i, field, value, title, placeholder = '') => `<input type="number" data-i="${i}" data-f="${field}" value="${value ?? ''}" title="${title}" placeholder="${placeholder}" />`;
-  // a winder zone: its count, rise, turn, the sizes along the walls (A — from the zone start to the wall corner, B — from
+  // a winder zone: its count, rise, turn, the sizes of the stairwell and its division (A — from the zone start to the wall corner, B — from
   // the wall corner to the zone end; empty = automatic) and, folded, the edges measured from the corners
   const openEdges = new Set();
   // how a group was measured: the raw concrete or the finished elements (the concrete derived — buildCladdingStair.js
@@ -207,12 +208,29 @@ export function mountCladdingApp(rootEl, host = {}) {
   const halfCorners = (zone, end) => (end === 'outer' ? zone.outerCornersMm : zone.innerCornersMm);
   const halfToSegment = (s, [c1, c2]) => (s <= c1 + 1e-6 ? { seg: 'in', mm: c1 - s } : s <= c2 + 1e-6 ? { seg: 'end', mm: s - c1 } : { seg: 'out', mm: s - c2 });
   const halfFromSegment = (seg, mm, [c1, c2]) => (seg === 'in' ? c1 - mm : seg === 'end' ? c1 + mm : c2 + mm);
+  // a zone's sizes (user request 2026-12-28): the scheme with every size numbered where it is measured, then the fields
+  // named the same — the stairwell first, the point the winders turn round next; empty = automatic (the placeholder)
+  const winderScheme = (zone) => `<div class="clad-winder-scheme-box">${winderSchemeSVG(zone)}</div>`;
+  const sizeField = (i, g, n, label, field, auto, title) => `<label title="${title}"><b>${schemeNumber(n - 1)}</b> ${label} ${numIn(i, field, g[field], `${title} [mm]`, r0(auto))}</label>`;
+  const sizeRow = (name, cells) => `<div class="clad-row clad-winders-sizes"><span class="clad-size-name">${name}</span>${cells.join('')}</div>`;
+  const walklineRow = (g, i, zone) => sizeRow('Linia biegu', [`<label title="Odległość linii biegu od duszy (równe stopnie na niej przy krawędziach wyliczanych)">od duszy ${numIn(i, 'walklineOffsetMm', g.walklineOffsetMm, 'od duszy [mm]', r0(zone.walklineOffsetMm))}</label>`]);
   function windersRow(g, i, tools) {
     const zone = state.built?.concrete.zones.find((z) => z.groupIndex === i);
     if (zone?.halfTurn) return halfWindersRow(g, i, tools, zone);
     const turn = `<select data-i="${i}" data-f="turn">${Object.entries(WINDER_TURN_LABELS).map(([v, l]) => `<option value="${v}" ${v === g.turn ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     const head = `<div class="clad-row clad-winders"><span class="clad-kind">Zabiegi</span>${numIn(i, 'count', g.count, 'Ilość zabiegów')}<span>×</span>${numIn(i, 'riseMm', g.riseMm, 'Wysokość [mm]')}${turn}${measuredSel(g, i)}${tools}</div>`;
-    const sizes = `<div class="clad-row clad-winders-sizes"><label title="Od początku zabiegu do narożnika ściany, wzdłuż ściany wejściowej">A ${numIn(i, 'spaceAMm', g.spaceAMm, 'A [mm]', r0(zone?.A))}</label><label title="Od narożnika ściany do końca zabiegu, wzdłuż ściany wyjściowej">B ${numIn(i, 'spaceBMm', g.spaceBMm, 'B [mm]', r0(zone?.B))}</label><label title="Linia biegu — odległość od duszy (równe stopnie na niej przy krawędziach wyliczanych)">linia biegu ${numIn(i, 'walklineOffsetMm', g.walklineOffsetMm, 'od duszy [mm]', r0(zone?.walklineOffsetMm))}</label></div>`;
+    const sizes = zone
+      ? winderScheme(zone) +
+        sizeRow('Klatka', [
+          sizeField(i, g, 1, 'szerokość', 'spaceBMm', zone.B, 'Wzdłuż ściany wyjściowej: od narożnika ścian do końca ostatniego zabiegu'),
+          sizeField(i, g, 2, 'głębokość', 'spaceAMm', zone.A, 'Wzdłuż ściany wejściowej: od początku pierwszego zabiegu do narożnika ścian'),
+        ]) +
+        sizeRow('Środek podziału', [
+          sizeField(i, g, 3, 'od ściany biegu 1', 'divisionMm', zone.mapping.W, 'Punkt, wokół którego skręcają zabiegi: odległość od ściany biegu przed zabiegiem (puste = szerokość tego biegu)'),
+          sizeField(i, g, 4, 'od ściany na wprost', 'divisionDepthMm', zone.mapping.Wn, 'Punkt, wokół którego skręcają zabiegi: odległość od ściany na wprost (puste = szerokość biegu za zabiegiem)'),
+        ]) +
+        walklineRow(g, i, zone)
+      : '';
     const sideSel = (k, end, v) =>
       `<select data-i="${i}" data-edge="${k}" data-end="${end}" data-part="side" title="Po której stronie narożnika"><option value="in" ${v !== undefined && v < 0 ? 'selected' : ''}>przed narożnikiem</option><option value="out" ${v !== undefined && v >= 0 ? 'selected' : ''}>za narożnikiem</option></select>`;
     const rows = Array.from({ length: g.count - 1 }, (_, k) => {
@@ -228,11 +246,25 @@ export function mountCladdingApp(rootEl, host = {}) {
     const edges = `<details class="clad-edges" data-group="${i}" ${openEdges.has(i) ? 'open' : ''}><summary>Krawędzie zabiegów z pomiaru (od narożnika ściany / duszy)</summary>${rows}<div class="clad-hint">Puste = wyliczone (równe stopnie na linii biegu, równe odcinki przy duszy). Uchwyty krawędzi można też przeciągać na planie.</div></details>`;
     return `<div class="clad-group-winders">${head}${sizes}${edges}</div>`;
   }
-  // the 180° zone (user request 2026-12-03): A / B to / from the wall corners, the depth to the end wall, the gap
+  // the 180° zone (user request 2026-12-03)
   function halfWindersRow(g, i, tools, zone) {
     const turn = `<select data-i="${i}" data-f="turn">${Object.entries(WINDER_TURN_LABELS).map(([v, l]) => `<option value="${v}" ${v === g.turn ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     const head = `<div class="clad-row clad-winders"><span class="clad-kind">Zabiegi</span>${numIn(i, 'count', g.count, 'Ilość zabiegów')}<span>×</span>${numIn(i, 'riseMm', g.riseMm, 'Wysokość [mm]')}${turn}${measuredSel(g, i)}${tools}</div>`;
-    const sizes = `<div class="clad-row clad-winders-sizes"><label title="Od początku zabiegu do 1. narożnika ściany, wzdłuż ściany wejściowej">A ${numIn(i, 'spaceAMm', g.spaceAMm, 'A [mm]', r0(zone.A))}</label><label title="Od 2. narożnika ściany do końca zabiegu, wzdłuż ściany powrotnej">B ${numIn(i, 'spaceBMm', g.spaceBMm, 'B [mm]', r0(zone.B))}</label><label title="Od duszy do ściany czołowej (puste = szerokość biegu wejściowego)">głęb. ${numIn(i, 'depthMm', g.depthMm, 'Głębokość do ściany czołowej [mm]', r0(zone.depthMm))}</label><label title="Odstęp między biegami — od duszy biegu wejściowego do duszy powrotnego (0 = dusza w jednym punkcie)">rozsunięcie ${numIn(i, 'gapMm', g.gapMm, 'Rozsunięcie biegów [mm]')}</label>${g.gapMm > 0 ? `<label title="Ściana wypełnia odstęp między biegami — od początku biegów do duszy przy ścianie czołowej"><input type="checkbox" data-i="${i}" data-f="gapWall" ${g.gapWall ? 'checked' : ''}/> ściana między biegami</label>${g.gapWall ? `<select data-i="${i}" data-f="gapWallTop"><option value="slab" ${g.gapWallTop !== 'nose' ? 'selected' : ''}>do stropu</option><option value="nose" ${g.gapWallTop === 'nose' ? 'selected' : ''}>nad noskami o</option></select>${g.gapWallTop === 'nose' ? numIn(i, 'gapWallAboveMm', g.gapWallAboveMm, 'Wysokość nad noskami wyższego biegu [mm]') : ''}` : ''}` : ''}<label title="Linia biegu — odległość od duszy (równe stopnie na niej przy krawędziach wyliczanych)">linia biegu ${numIn(i, 'walklineOffsetMm', g.walklineOffsetMm, 'od duszy [mm]', r0(zone.walklineOffsetMm))}</label></div>`;
+    const gapWall = `${zone.gapMm > 0 ? `<label title="Ściana wypełnia odstęp między biegami — od początku biegów do duszy przy ścianie czołowej"><input type="checkbox" data-i="${i}" data-f="gapWall" ${g.gapWall ? 'checked' : ''}/> ściana między biegami</label>${g.gapWall ? `<select data-i="${i}" data-f="gapWallTop"><option value="slab" ${g.gapWallTop !== 'nose' ? 'selected' : ''}>do stropu</option><option value="nose" ${g.gapWallTop === 'nose' ? 'selected' : ''}>nad noskami o</option></select>${g.gapWallTop === 'nose' ? numIn(i, 'gapWallAboveMm', g.gapWallAboveMm, 'Wysokość nad noskami wyższego biegu [mm]') : ''}` : ''}` : ''}`;
+    const sizes =
+      winderScheme(zone) +
+      sizeRow('Klatka', [
+        sizeField(i, g, 1, 'szerokość', 'wellWidthMm', zone.wellWidthMm, 'Od ściany do ściany, w poprzek obu biegów (puste = biegi + rozsunięcie)'),
+        sizeField(i, g, 2, 'głębokość', 'spaceAMm', zone.A, 'Od początku pierwszego zabiegu do ściany czołowej'),
+        sizeField(i, g, 3, 'głęb. przy biegu powrotnym', 'spaceBMm', zone.B, 'Od ściany czołowej do końca ostatniego zabiegu'),
+      ]) +
+      sizeRow('Środek podziału', [
+        sizeField(i, g, 4, 'od ściany biegu 1', 'divisionMm', zone.mapping.W, 'Punkt, wokół którego skręcają zabiegi: odległość od ściany biegu przed zabiegiem (puste = szerokość tego biegu)'),
+        sizeField(i, g, 5, 'od ściany czołowej', 'depthMm', zone.depthMm, 'Punkt, wokół którego skręcają zabiegi: odległość od ściany czołowej (puste = tyle, co od ściany biegu 1)'),
+        sizeField(i, g, 6, 'rozsunięcie biegów', 'gapMm', zone.gapMm, 'Odstęp między biegami w środku (puste = tyle, ile biegi zostawiają w podanej szerokości klatki; 0 = biegi się stykają)'),
+        gapWall,
+      ]) +
+      walklineRow(g, i, zone);
     const rows = Array.from({ length: g.count - 1 }, (_, k) => {
       const own = g.edges?.[k] || {};
       const auto = zone.edges[k + 1];
@@ -306,7 +338,7 @@ export function mountCladdingApp(rootEl, host = {}) {
         else delete g.measured;
       }
       else if (f === 'gapWall') g.gapWall = el.checked;
-      else if ((f === 'depthMm' || f === 'spaceAMm' || f === 'spaceBMm' || f === 'walklineOffsetMm') && el.value === '') g[f] = null;
+      else if ((['depthMm', 'spaceAMm', 'spaceBMm', 'walklineOffsetMm', 'wellWidthMm', 'divisionMm', 'divisionDepthMm'].includes(f) || (f === 'gapMm' && g.kind === 'winders')) && el.value === '') g[f] = null;
       else g[f] = Number(el.value);
     });
     renderSequence();

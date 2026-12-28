@@ -65,12 +65,22 @@ export function offsetEdges(edges, distOf) {
   return offsetEdgesDetailed(edges, distOf).points;
 }
 
-/** offsetEdges with, per output point, the edge that STARTS there (null for the step between two collinear edges). */
+// a corner's crossing further than this × the larger offset from the concrete's own corner is not a corner any more
+const MITRE_LIMIT = 3;
+
+/**
+ * offsetEdges with, per output point, the edge that STARTS there (null for the step between two collinear edges).
+ *
+ * Two neighbours nearly parallel cross far away (a 180° zone's winder whose front runs almost along the dusza side —
+ * found 2026-12-28: a spike 1.7 m long down the flight beside it, in the DXF, the order and the price too), so the
+ * crossing is used only near the corner: a sharp tip further out than MITRE_LIMIT × the offset is cut square there; two
+ * neighbours running on almost straight step from one distance to the other at the corner, as collinear ones do.
+ */
 export function offsetEdgesDetailed(edges, distOf) {
   const lines = edges.map((e) => {
     const n = outward(e);
     const d = distOf(e);
-    return { a: add(e.a, n, d), b: add(e.b, n, d), n, d, t: unit(e.a, e.b), from: e.a, edge: e };
+    return { a: add(e.a, n, d), b: add(e.b, n, d), n, d, t: unit(e.a, e.b), len: Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y), from: e.a, edge: e };
   });
   const points = [];
   const starts = [];
@@ -90,10 +100,57 @@ export function offsetEdgesDetailed(edges, distOf) {
     // P.a + s·P.t = L.a + u·L.t
     const w = { x: L.a.x - P.a.x, y: L.a.y - P.a.y };
     const sParam = (w.x * L.t.y - w.y * L.t.x) / cross;
-    points.push({ x: P.a.x + P.t.x * sParam, y: P.a.y + P.t.y * sParam });
+    const X = { x: P.a.x + P.t.x * sParam, y: P.a.y + P.t.y * sParam };
+    const v = { x: X.x - L.from.x, y: X.y - L.from.y };
+    const reach = Math.hypot(v.x, v.y);
+    const limit = MITRE_LIMIT * Math.max(Math.abs(P.d), Math.abs(L.d));
+    const onwards = P.t.x * L.t.x + P.t.y * L.t.y > 0;
+    // (running on: also where the crossing lies past the whole neighbour — a short dusza piece — and would fold it back)
+    const back = -(v.x * P.t.x + v.y * P.t.y);
+    const ahead = v.x * L.t.x + v.y * L.t.y;
+    if (onwards && (reach > limit || back > P.len - 1e-6 || ahead > L.len - 1e-6)) {
+      points.push(add(L.from, P.n, P.d), add(L.from, L.n, L.d));
+      starts.push(null, L.edge);
+      return;
+    }
+    if (!onwards && reach > limit && back < 0 && ahead < 0) {
+      const m = { x: v.x / reach, y: v.y / reach };
+      const at = (K) => {
+        const s = (limit - K.d * (K.n.x * m.x + K.n.y * m.y)) / (K.t.x * m.x + K.t.y * m.y);
+        return add(add(L.from, K.n, K.d), K.t, s);
+      };
+      points.push(at(P), at(L));
+      starts.push(null, L.edge);
+      return;
+    }
+    points.push(X);
     starts.push(L.edge);
   });
   return { points, starts };
+}
+
+/** A polygon's edges without its zero-width slits: an edge the next one runs straight back along (the dusza between two
+ *  touching flights inside a 180° zone's middle winder) — there is no place there for a side nosing either way. */
+export function dropSlits(edges) {
+  const out = edges.map((e) => ({ ...e }));
+  for (let j = 0; j < out.length && out.length > 3; ) {
+    const P = out[j];
+    const k = (j + 1) % out.length;
+    const L = out[k];
+    const tp = unit(P.a, P.b);
+    const tl = unit(L.a, L.b);
+    if (tp.x * tl.x + tp.y * tl.y > -1 + 1e-9) {
+      j += 1;
+      continue;
+    }
+    const d = Math.hypot(P.b.x - P.a.x, P.b.y - P.a.y) - Math.hypot(L.b.x - L.a.x, L.b.y - L.a.y);
+    const gone = Math.abs(d) < 1e-3 ? [j, k] : d > 0 ? [k] : [j];
+    if (d >= 1e-3) P.b = L.b;
+    else if (d <= -1e-3) L.a = P.a;
+    gone.sort((x, y) => y - x).forEach((x) => out.splice(x, 1));
+    j = 0;
+  }
+  return out;
 }
 
 // the board's size: along the grain (the front edge) × across it
@@ -163,7 +220,7 @@ export function buildCladdingModel(concrete, config) {
       outline = edges.map((x) => x.a);
       exposed = edges.map((x) => x.role === 'front' || (x.role === 'left' && (starter.leftMm > 0 || nosing.left > 0)) || (x.role === 'right' && (starter.rightMm > 0 || nosing.right > 0)));
     } else {
-      const d = offsetEdgesDetailed(edges, distOf);
+      const d = offsetEdgesDetailed(dropSlits(edges), distOf);
       outline = d.points;
       // the edges a profile is milled on: the front and every nosed side
       exposed = d.starts.map((x) => !!x && (x.role === 'front' || ((x.role === 'left' || x.role === 'right') && distOf(x) > 0)));
@@ -304,7 +361,7 @@ export function buildCladdingModel(concrete, config) {
     }
   }
   const heights = finishedHeights(concrete, config);
-  return { treads, risers, exitNosing, starterBlocks, heights, diagnostics: [...heightDiagnostics(heights, config), ...zoneDiagnostics(concrete), ...winderDiagnostics(concrete, config)] };
+  return { treads, risers, exitNosing, starterBlocks, heights, diagnostics: [...heightDiagnostics(heights, config), ...zoneDiagnostics(concrete), ...splitDiagnostics(concrete, config), ...winderDiagnostics(concrete, config)] };
 }
 
 function floorboardParts(e, outline, config) {
@@ -371,6 +428,34 @@ function zoneDiagnostics(concrete) {
         message: `Zabiegi (grupa ${z.groupIndex + 1}): krawędzie są w złej kolejności — każda kolejna musi leżeć dalej od początku zabiegu i na ścianie, i przy duszy (krawędzie się krzyżują). Popraw pomiar.`,
       })
     );
+}
+
+// the zone's division against the flights beside it (user request 2026-12-28): a flight wider than the place the
+// division leaves it runs over the dusza / the other flight; one narrower by more than a side nosing leaves a jog there.
+// WARNINGs — the measured numbers are kept
+function splitDiagnostics(concrete, config) {
+  const out = [];
+  for (const z of concrete.zones || []) {
+    // (a size that cannot be — a depth less than the division's own, a stairwell narrower than its split — is not used
+    // as typed: said, not hidden)
+    const g = config.sequence[z.groupIndex];
+    const used = z.halfTurn
+      ? [['szerokość klatki', 'wellWidthMm', z.wellWidthMm], ['środek podziału od ściany biegu 1', 'divisionMm', z.mapping.W], ['rozsunięcie biegów', 'gapMm', z.gapMm], ['głębokość klatki', 'spaceAMm', z.A], ['głębokość przy biegu powrotnym', 'spaceBMm', z.B]]
+      : [['szerokość klatki', 'spaceBMm', z.B], ['głębokość klatki', 'spaceAMm', z.A]];
+    for (const [name, field, value] of used) {
+      const typed = g?.[field];
+      if (!Number.isFinite(typed) || Math.abs(typed - value) <= 1) continue;
+      out.push(createDiagnostic({ ruleId: 'CLAD-WINDER-SIZE', severity: 'WARNING', elementType: 'tread', elementId: `zone-${z.groupIndex}-${field}`, parameter: field, value: Math.round(typed), expected: Math.round(value), unit: 'mm', message: `Zabiegi (grupa ${z.groupIndex + 1}): ${name} ${Math.round(typed)} mm nie zgadza się ze środkiem podziału — przyjęto ${Math.round(value)} mm. Sprawdź wymiary klatki i środek podziału.` }));
+    }
+    const [w1, w2] = z.flightWidthsMm;
+    for (const [which, own, place] of [['przed zabiegiem', w1, z.mapping.W], ['za zabiegiem', w2, z.mapping.Wn]]) {
+      const d = own - place;
+      if (d <= 1 && d >= -(config.sideNosingMm + 1)) continue;
+      const what = d > 0 ? `nie mieści się — brakuje ${Math.round(d)} mm` : `jest węższy o ${Math.round(-d)} mm — przy duszy powstaje uskok`;
+      out.push(createDiagnostic({ ruleId: 'CLAD-WINDER-SPLIT', severity: 'WARNING', elementType: 'tread', elementId: `zone-${z.groupIndex}-${which === 'przed zabiegiem' ? 'in' : 'out'}`, parameter: 'widthMm', value: Math.round(own), expected: Math.round(place), unit: 'mm', message: `Zabiegi (grupa ${z.groupIndex + 1}): podział klatki zostawia biegowi ${which} ${Math.round(place)} mm, a bieg ma ${Math.round(own)} mm (beton) i ${what}. Popraw szerokość biegu, środek podziału, rozsunięcie albo szerokość klatki.` }));
+    }
+  }
+  return out;
 }
 
 /** The finished rise of every step (floor → first tread … last tread → floor above) and its concrete one. */

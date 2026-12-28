@@ -28,6 +28,12 @@
 // dusza to the end wall), across to C2 = (W + G, A − M), down x = W + G. A = from the zone start to O1, B = from O2 to
 // the zone end. An edge's two numbers are positions ALONG the wall / the dusza line from the zone start (the panel shows
 // them from the nearest corner); unmeasured ones generated as in a 90° zone, on a walkline with two quarter arcs.
+//
+// THE DIVISION (user request 2026-12-28 — `zoneSplit`): W and Wn above are the zone's OWN split of the stairwell, by
+// default the two flights' widths; the point the winders turn round may be given on its own — `divisionMm` = its
+// distance from the incoming flight's wall (W), in a 90° zone also `divisionDepthMm` from the wall ahead (Wn), in a 180°
+// one `wellWidthMm` = the stairwell wall to wall (Wt): an unset gap is then what the flights leave, Wn the rest. The
+// flights keep their own widths; one that does not fit the split is reported (claddingModel.js, CLAD-WINDER-SPLIT).
 
 const rotCW = (v) => ({ x: v.y, y: -v.x });
 const neg = (v) => ({ x: -v.x, y: -v.y });
@@ -127,7 +133,7 @@ export function buildConcreteModel(config) {
       // user request 2026-12-03), on the zone's first winder: in the incoming frame from the inner line across the gap,
       // up to the dusza line by the end wall; the return flight starts at the zone's end (`vReturn`)
       if (zone.halfTurn && zone.gapMm > 0) {
-        elements[elements.length - run.length].gap = { side: sign > 0 ? 'right' : 'left', uFrom: sign > 0 ? uOut + W : uOut - W - zone.gapMm, widthMm: zone.gapMm, v0: v + zone.A - zone.depthMm, vReturn: v + zone.A - zone.B, flightIn: flight, flightOut: flight + 1, groupIndex: item.groupIndex };
+        elements[elements.length - run.length].gap = { side: sign > 0 ? 'right' : 'left', uFrom: sign > 0 ? uOut + zone.mapping.W : uOut - zone.mapping.W - zone.gapMm, widthMm: zone.gapMm, v0: v + zone.A - zone.depthMm, vReturn: v + zone.A - zone.B, flightIn: flight, flightOut: flight + 1, groupIndex: item.groupIndex };
       }
       frame = zone.exitFrame;
       // (a 90° right turn walks on along r with its outer line on its left; a 180° right turn walks back with the far
@@ -242,17 +248,36 @@ function rectElement(item, { flight, frame, u0, u1, v0, v1, topZ, bottomZ, exitS
 
 // --- the winder zone ------------------------------------------------------------------------------------------
 
+// the least the division leaves on either side of it
+const MIN_SPLIT_MM = 100;
+/** A zone's split of the stairwell between the two flights: {W — the division point from the incoming flight's wall, Wn —
+ *  the exit flight's place, G — the gap between the flights (180° only), Wt — wall to wall (180° only)}. Unset sizes come
+ *  from the flights' widths. */
+export function zoneSplit(group, flightW, flightWn) {
+  if (!isHalfTurn(group.turn)) return { W: group.divisionMm ?? flightW, Wn: group.divisionDepthMm ?? flightWn, G: 0, Wt: null };
+  let W = group.divisionMm ?? flightW;
+  const well = group.wellWidthMm ?? null;
+  if (well === null) {
+    const gap = Math.max(0, group.gapMm || 0);
+    return { W, Wn: flightWn, G: gap, Wt: W + gap + flightWn };
+  }
+  W = Math.min(W, well - MIN_SPLIT_MM);
+  const G = clamp(group.gapMm ?? well - W - flightWn, 0, well - W - MIN_SPLIT_MM);
+  return { W, Wn: well - W - G, G, Wt: well };
+}
+
 /** The zone's sizes as used: A, B (each at least the corner square), the walkline's distance from the dusza. Unmeasured
  *  A / B reach past the corner square equally on both sides, so that the winders get the straight steps' `going` on the
  *  walkline (its length = count × going: 2·ext + a quarter arc of radius d). */
-export function zoneSizes(group, W, Wn, going = null) {
+export function zoneSizes(group, flightW, flightWn, going = null) {
+  const { W, Wn } = zoneSplit(group, flightW, flightWn);
   const d = Math.min(W, Wn, Math.max(50, group.walklineOffsetMm ?? Math.min(W, Wn) / 2));
   // (the quarter arc as drawn — ARC_CHORDS chords — so the goings come out exact)
   const arc = 2 * d * Math.sin(Math.PI / 4 / ARC_CHORDS) * ARC_CHORDS;
   const ext = going > 0 ? Math.max(0, (group.count * going - arc) / 2) : ZONE_EXTENSION_PER_WINDER_MM * Math.max(0, group.count - 1);
   const A = Math.max(Wn, group.spaceAMm ?? Wn + ext);
   const B = Math.max(W, group.spaceBMm ?? W + ext);
-  return { A, B, d };
+  return { A, B, d, W, Wn };
 }
 
 // a signed corner distance → the zone's (x, y): the wall line / the dusza line
@@ -278,8 +303,8 @@ function goingsOn(line, edges, dims) {
   return edges.slice(0, -1).map((_, k) => (at[k] !== null && at[k + 1] !== null ? at[k + 1] - at[k] : null));
 }
 
-function winderZone({ group, frame, uOut, sign, v0, W, Wn, going = null, groupIndex, legalOffsetMm = 400 }) {
-  const { A, B, d } = zoneSizes(group, W, Wn, going);
+function winderZone({ group, frame, uOut, sign, v0, W: flightW, Wn: flightWn, going = null, groupIndex, legalOffsetMm = 400 }) {
+  const { A, B, d, W, Wn } = zoneSizes(group, flightW, flightWn, going);
   const dims = { A, B, W, Wn };
   const toPlan = (p) => planPoint(frame, uOut + sign * p.x, v0 + p.y);
   const n = group.count;
@@ -347,6 +372,7 @@ function winderZone({ group, frame, uOut, sign, v0, W, Wn, going = null, groupIn
     A,
     B,
     walklineOffsetMm: d,
+    flightWidthsMm: [flightW, flightWn],
     mapping: { frame, uOut, sign, v0, W, Wn },
     wallCorner: toPlan({ x: 0, y: A }),
     duszaCorner: toPlan(C),
@@ -389,15 +415,16 @@ export function signedOnZoneLine(zone, which, p) {
 /** A 180° zone's sizes as used: A, B (each at least the depth M), M, the gap G, the walkline's distance from the dusza.
  *  Unmeasured A / B reach past the turning part equally on both sides so that the winders get `going` on the walkline
  *  (its length = count × going: 2·ext + G + two quarter arcs of radius d). */
-export function halfTurnSizes(group, W, Wn, going = null) {
-  const M = Math.max(100, group.depthMm ?? W);
-  const G = Math.max(0, group.gapMm || 0);
+export function halfTurnSizes(group, flightW, flightWn, going = null) {
+  const { W, Wn, G, Wt } = zoneSplit(group, flightW, flightWn);
+  // (the division unmeasured: as far from the end wall as from the side one — never outside the given stairwell depth)
+  const M = Math.max(100, group.depthMm ?? Math.min(W, group.spaceAMm ?? W, group.spaceBMm ?? W));
   const d = Math.min(W, Wn, M, Math.max(50, group.walklineOffsetMm ?? Math.min(W, Wn) / 2));
   const arc = 2 * d * Math.sin(Math.PI / 4 / ARC_CHORDS) * ARC_CHORDS;
   const ext = going > 0 ? Math.max(0, (group.count * going - G - 2 * arc) / 2) : (ZONE_EXTENSION_PER_WINDER_MM * Math.max(0, group.count - 1)) / 2;
   const A = Math.max(M, group.spaceAMm ?? M + ext);
   const B = Math.max(M, group.spaceBMm ?? M + ext);
-  return { A, B, M, G, d };
+  return { A, B, M, G, d, W, Wn, Wt };
 }
 
 // the wall line, the dusza line and a line `d` from the dusza through a 180° zone (zone coordinates)
@@ -484,8 +511,8 @@ function goingsAlong(line, ends) {
   return ends.slice(0, -1).map((_, k) => (at[k] !== null && at[k + 1] !== null ? at[k + 1] - at[k] : null));
 }
 
-function halfTurnZone({ group, frame, uOut, sign, v0, W, Wn, going = null, groupIndex, legalOffsetMm = 400 }) {
-  const { A, B, M, G, d } = halfTurnSizes(group, W, Wn, going);
+function halfTurnZone({ group, frame, uOut, sign, v0, W: flightW, Wn: flightWn, going = null, groupIndex, legalOffsetMm = 400 }) {
+  const { A, B, M, G, d, W, Wn } = halfTurnSizes(group, flightW, flightWn, going);
   const dims = { A, B, M, G, W, Wn };
   const { outer: outerPts, inner: innerPts, Wt } = halfTurnLines(dims);
   const outer = asPath(outerPts);
@@ -545,6 +572,8 @@ function halfTurnZone({ group, frame, uOut, sign, v0, W, Wn, going = null, group
     B,
     depthMm: M,
     gapMm: G,
+    wellWidthMm: Wt,
+    flightWidthsMm: [flightW, flightWn],
     walklineOffsetMm: d,
     // the corners along the lines (from the zone start) — the panel shows an edge's position from the nearest one
     outerCornersMm: [outer.cum[1], outer.cum[2]],

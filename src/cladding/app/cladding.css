@@ -98,6 +98,11 @@
 /* winder zones (stage 2) */
 .clad-group-winders { background: #fbf3ea; border-radius: 4px; padding: 2px; margin-bottom: 4px; }
 .clad-winders-sizes label { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; font-size: 12px; }
+.clad-winders-sizes input[type='number'] { width: 60px; }
+.clad-winders-sizes label b { color: #1f4e8c; }
+.clad-size-name { flex: 0 0 100%; font-size: 11px; font-weight: 600; color: #6b4a1f; }
+.clad-winder-scheme-box { text-align: center; }
+.clad-winder-scheme { max-width: 100%; height: auto; }
 .clad-edges summary { cursor: pointer; font-size: 12px; color: #6b4a1f; }
 .clad-edge-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 3px 0; font-size: 12px; }
 .clad-edge-cell { display: inline-flex; align-items: center; gap: 3px; }
