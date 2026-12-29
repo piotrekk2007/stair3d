@@ -174,8 +174,13 @@ Testy: `geometry/__tests__/railingSolver.test.js` (etap 4).
 - **Kąty cięcia są w modelu**, nie w eksporterze (`railingSolver.js` `annotateCuts`/`pitchUnder`): każdy element poręczy
   ma `pitchDeg`, `startCut`/`endCut` = `{kind: 'post'|'join', verticalDeg, planDeg}` i `cutLengthMm`; każda tralka ma
   `topCutDeg`, `bottomCutDeg`, `longPointMm`.
-  - pion (widok z boku), od cięcia prostopadłego do osi: przy słupku cięcie pionowe (−/+ nachylenie elementu), na
+  - pion (widok z boku), od cięcia prostopadłego do osi: przy słupku cięcie pionowe (+ nachylenie na początku, − na końcu), na
     łączeniu dwóch elementów biegu — dwusieczna (połowa zmiany nachylenia), po obu stronach ten sam kąt;
+    **Jedna konwencja znaku dla każdego rodzaju cięcia** (`post`, `join`, `mitre`, `board`): górna krawędź zaczyna się w
+    +(h/2)·tan i kończy w L − (h/2)·tan. Do 2026-12-29 cięcia przy słupku (i skos na końcu) miały znak odwrotny —
+    element ze słupkiem z jednej strony i łączeniem z drugiej był w DXF źle narysowany, a jego długość źle policzona;
+    tralki rysowały się jako trapez zamiast równoległoboku (`balusterOutline`, `balusterTopCutDeg`). Skos liczy `cutOff`
+    z płaszczyzny cięcia; test porównuje rysunek z bryłą 3D (`dxfExport.test.js`);
   - rzut: połowa kąta skrętu na łączeniu (0 przy słupku). Przy jednoczesnej zmianie nachylenia i skrętu to dwie
     składowe podane osobno (cięcie złożone do dopracowania w warsztacie);
   - `cutLengthMm` = dłuższa z krawędzi (górna / dolna) — długość do cięcia;
@@ -542,3 +547,21 @@ wall on the other side.
   wallRailEndDrag`), right-click = back to the section's end; no posts are added on its path.
 
 Tests: `geometry/__tests__/ceilingRods.test.js`, `geometry/__tests__/wallRailEdits.test.js`.
+
+## Two flights over the same plan line (2026-12-29)
+
+A U with no room between its flights has both inner wangi on one plan line — one above the other (`uFlightsStacked`, the
+180° zone with axis gap 0) or side by side. Looked up in plan only, flight C's balusters stood on flight A's wanga
+(user report). Rules in `railingSolver.js`:
+- `offsetPoints` offsets the nosing line by point INDEX (not by coordinates); at a straight reversal the point before it
+  gets the first leg's normal, the one after it the second's;
+- `wangaTopAt` takes, among parallel boards alongside, the one whose top is nearest to the point's nosing height;
+- an existing post counts only when it is on that level (`onLevel`); the opening's balustrade likewise;
+- every baluster carries `runIndex` (the side view and the clear-opening check read only their own run's), the
+  structural check's `boardIndexAt` takes the foot's height;
+- **under a stacked wanga** (`boardAbove`, `meetsBoardAbove`): the lower flight's handrail ends where its axis meets
+  that wanga's underside, cut along it (`endCut.kind 'board'`, `run.endAtBoard` = the board's id, INFO
+  `RAILING-RAIL-UNDER-STRINGER`), and gives no load / height need to the post; past it the balusters go up to the
+  underside (none where the wedge is ≤ `railingMaxClearMm`), a glass pane's top follows it.
+
+Tests: `geometry/__tests__/uLandingsOnePost.test.js`.

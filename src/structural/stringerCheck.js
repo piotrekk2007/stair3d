@@ -24,6 +24,8 @@
 
 import { housingDepthMm, CONSTRUCTION_TYPES } from '../geometry/stringerModel.js';
 import { signedPolygonArea } from '../geometry/pathUtils.js';
+import { curveToPolyline } from '../geometry/profileCurve.js';
+import { valueAtU } from '../geometry/polylineProfile.js';
 import { createDiagnostic } from '../diagnostics/diagnostic.js';
 import { ELEMENT_TYPES } from '../takeoff/takeoffTypes.js';
 import { EC5_FACTORS, GRAVITY_M_S2, LOAD_COMBINATION, designValue, timberClass } from './timberClasses.js';
@@ -46,10 +48,12 @@ const FLOOR_TOLERANCE_MM = 1;
 /**
  * Index of the board (of one side) a plan point stands on: the board whose own span (its end faces, along its
  * reference line) contains the point's projection, nearest across; if none, the nearest board end. -1 if no board.
+ * With `point.z` (the foot's height) two boards over one plan line (stacked inner wangi) are told apart by their tops.
  */
 export function boardIndexAt(point, segments, geos) {
   let best = -1;
   let bestScore = Infinity;
+  const spans = [];
   segments.forEach((seg, i) => {
     const g = geos[i];
     if (!g?.ends) return;
@@ -60,12 +64,16 @@ export function boardIndexAt(point, segments, geos) {
     const across = Math.abs(dx * direction.y - dy * direction.x);
     const outside = Math.max(0, g.ends.start.u - u, u - g.ends.end.u);
     const score = outside * 1e6 + across; // inside the span first, then nearest across
+    if (outside === 0 && Number.isFinite(point.z) && g.upperCurve?.length) spans.push({ i, across, t: seg.thickness || 0, off: Math.abs(valueAtU(curveToPolyline(g.upperCurve), u) - point.z), direction });
     if (score < bestScore) {
       bestScore = score;
       best = i;
     }
   });
-  return best;
+  const own = spans.find((s) => s.i === best);
+  if (!own) return best;
+  const alongside = spans.filter((s) => s.across <= own.across + own.t && Math.abs(s.direction.x * own.direction.x + s.direction.y * own.direction.y) > 0.999);
+  return alongside.reduce((a, b) => (b.off < a.off - 1e-6 ? b : a), own).i;
 }
 const mm1 = (v) => v.toFixed(1).replace('.', ',');
 
@@ -144,12 +152,12 @@ export function checkStringers(models, items, options = {}) {
       for (const baluster of section.balusters) {
         // one baluster's volume = its cut-list item's volume / quantity (takeoff/railingItems.js — one volume rule)
         const item = items.find((it) => it.sourceElementId === `railing:${section.id}:baluster:${Math.round(baluster.heightMm)}`);
-        const k = boardAt(baluster.position);
+        const k = boardAt({ ...baluster.position, z: baluster.zBottom });
         if (item && k >= 0) railingByBoard[k].balusters += weightN(((item.netVolume || 0) * M3_TO_MM3) / (item.quantity || 1), 'balusters');
       }
       // the base rail lies on the wanga: each piece on the board under its midpoint
       (section.baseRail?.pieces || []).forEach((piece, p) => {
-        const k = boardAt({ x: (piece.start.x + piece.end.x) / 2, y: (piece.start.y + piece.end.y) / 2 });
+        const k = boardAt({ x: (piece.start.x + piece.end.x) / 2, y: (piece.start.y + piece.end.y) / 2, z: (piece.start.z + piece.end.z) / 2 });
         if (k >= 0) railingByBoard[k].baseRail += weightN(volumeOf.get(`railing:${section.id}:baserail:${p}`), 'baserail');
       });
       for (const post of section.posts.filter((p) => !p.removed && p.elevation.bottom > FLOOR_TOLERANCE_MM)) {

@@ -284,6 +284,19 @@ Diagnostics: `STRINGER-MIN-DEPTH` (ERROR), `STRINGER-FILLET-CLAMPED` (INFO), `ST
 - Ograniczenie: styk kopii AUTO z kawałkiem spline'u ma ciągłą pozycję i niewielką zmianę kierunku (do ok. 3° między
   próbkami co 15 mm).
 
+## SPLINE bez rozrastania deski (2026-12-29)
+
+Zgłoszenie użytkownika: przy podestach wanga SPLINE miała ok. 500 mm zamiast 320 (na biegu do 700 mm w pionie). Dwa powody:
+krzywa przez rzadkie węzły odchylała się o ±120 mm na długich prostych odcinkach, a brak głębokości w JEDNYM miejscu
+przesuwał CAŁY kontur — osobno dolny i górny, na całej grupie desek. Teraz (`stringerProfileSolver.js`):
+- `withStraightHelpers`: na krawędzi dłuższej niż 2 × `SPLINE_CORNER_REACH_MM` (300) dochodzą węzły pomocnicze przy
+  narożnikach — prosty odcinek zostaje prosty, krzywa gnie się tylko przy narożniku;
+- `easedCorners` (tylko AUTO): narożnik przy takiej krawędzi ścięty do środka kąta o nadmiar głębokości, który ma
+  (bez garbu na podeście); górna krawędź schodzi najwyżej o połowę zapasu nad stopniem;
+- `pushShallowPlaces`: brak głębokości odsuwa kontur tylko tam, wygasając na `SPLINE_PUSH_REACH_MM` (400); całość
+  przesuwa się już tylko o ułamki mm między próbkami.
+Zapas nad stopniem przy zaokrąglonym narożniku podestu wynosi ok. 30 mm zamiast 50. Testy: `stringerProfile.test.js`.
+
 ## Wanga wpuszczana pogłębiana dla podparcia (etap C — zabiegi od linii biegu)
 
 `stringerProfileSolver.js throatBelowReference`: deska wpuszczana musi sięgać pod tylny dolny narożnik każdego stopnia.

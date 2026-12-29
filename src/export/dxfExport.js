@@ -683,7 +683,7 @@ const angleText = (d) => `${Math.abs(d).toFixed(ANGLE_DIGITS).replace('.', ',')}
 // A bar of length L and depth h in its own side view (u along the axis, v across, axis at v = 0), its start cut
 // through u = 0 and end cut through u = L at the given angles from the square cut (railingSolver.js convention: the
 // cut reaches the top edge at u = +(h/2)·tan(start) and at u = L − (h/2)·tan(end)).
-function cutBarOutline(L, h, startDeg, endDeg, offsetU, offsetV) {
+export function cutBarOutline(L, h, startDeg, endDeg, offsetU, offsetV) {
   const h2 = h / 2;
   const s = h2 * tanDeg(startDeg);
   const e = h2 * tanDeg(endDeg);
@@ -693,6 +693,19 @@ function cutBarOutline(L, h, startDeg, endDeg, offsetU, offsetV) {
     { u: offsetU + L - e, v: offsetV + h2 },
     { u: offsetU + s, v: offsetV + h2 },
   ];
+}
+
+// A baluster's top cut seen in the plan direction its BOTTOM cut rises in: negative when the two rise opposite ways
+// (its top on the underside of another flight's wanga — railingSolver.js boardAbove).
+export function balusterTopCutDeg(b) {
+  const opposite = b.cutDir && b.bottomCutDir && b.cutDir.x * b.bottomCutDir.x + b.cutDir.y * b.bottomCutDir.y < 0;
+  return opposite ? -(b.topCutDeg ?? 0) : (b.topCutDeg ?? 0);
+}
+
+// A baluster lying down: u = its height (bottom at 0), v = the direction its bottom cut rises in. Both cuts rising the
+// same way are PARALLEL — at the far end that is the minus of cutBarOutline's convention.
+export function balusterOutline({ heightMm, topCutDeg, bottomCutDeg }, sizeMm, offsetV = 0) {
+  return cutBarOutline(heightMm, sizeMm, bottomCutDeg, -topCutDeg, 0, offsetV);
 }
 
 // The development of a bent handrail run: its axis (u = distance along the plan path, v = height) and the top and
@@ -720,6 +733,7 @@ function developRun(run, depthMm) {
 function railCutText(cut) {
   if (!cut) return 'prosto';
   if (cut.kind === 'mitre') return `skos ${angleText(cut.verticalDeg)} (wchodzi w slup, slup sciety tym samym skosem)`;
+  if (cut.kind === 'board') return `skos ${angleText(cut.verticalDeg)} (konczy sie na spodzie wangi biegu wyzej)`;
   return cut.kind === 'post' ? `pion ${angleText(cut.verticalDeg)} (przy slupku)` : `pion ${angleText(cut.verticalDeg)}, rzut ${angleText(cut.planDeg)} (laczenie)`;
 }
 
@@ -838,8 +852,9 @@ export function buildRailingDXF(railingModel, { balusterSizeMm, config = null, l
   for (const section of sections) {
     const groups = new Map();
     for (const b of section.balusters) {
-      const key = [Math.round(b.heightMm), (b.topCutDeg ?? 0).toFixed(ANGLE_DIGITS), (b.bottomCutDeg ?? 0).toFixed(ANGLE_DIGITS)].join('|');
-      const g = groups.get(key) || { heightMm: Math.round(b.heightMm), topCutDeg: b.topCutDeg ?? 0, bottomCutDeg: b.bottomCutDeg ?? 0, longPointMm: b.longPointMm ?? b.heightMm, count: 0 };
+      const topDeg = balusterTopCutDeg(b);
+      const key = [Math.round(b.heightMm), topDeg.toFixed(ANGLE_DIGITS), (b.bottomCutDeg ?? 0).toFixed(ANGLE_DIGITS)].join('|');
+      const g = groups.get(key) || { heightMm: Math.round(b.heightMm), topCutDeg: topDeg, bottomCutDeg: b.bottomCutDeg ?? 0, longPointMm: b.longPointMm ?? b.heightMm, count: 0 };
       g.count += 1;
       groups.set(key, g);
     }
@@ -849,10 +864,10 @@ export function buildRailingDXF(railingModel, { balusterSizeMm, config = null, l
         const lines = [
           `Tralka ${section.id} (${RAIL_SIDE_LABELS[section.side] || section.side}): ${g.count} szt, przekroj ${size}`,
           `Os: ${g.heightMm} mm, dl. max: ${Math.round(g.longPointMm)} mm`,
-          `Gora: ${angleText(g.topCutDeg)} od poziomu; dol: ${angleText(g.bottomCutDeg)} od poziomu`,
+          `Gora: ${angleText(g.topCutDeg)} od poziomu; dol: ${angleText(g.bottomCutDeg)} od poziomu${g.topCutDeg * g.bottomCutDeg < 0 ? ' (skosy w przeciwne strony)' : ''}`,
         ];
         // lying down: u = along the baluster (bottom at 0), v = across; the cuts are the pitch from the square cut
-        row(size, lines, (v) => entities.push(...polygonEntities(cutBarOutline(g.heightMm, size, g.bottomCutDeg, g.topCutDeg, 0, v), 'OUTLINE')));
+        row(size, lines, (v) => entities.push(...polygonEntities(balusterOutline(g, size, v), 'OUTLINE')));
       });
   }
   return wrapDxf(entities);

@@ -288,22 +288,23 @@ test('buildStringerBoardDXF: findings on the board are stated in its title block
 
 // ---- balustrade: cut angles (railingSolver.js annotateCuts) and the one-sheet DXF ----
 import { buildStaircase } from '../../geometry/buildStaircase.js';
-import { buildRailingDXF } from '../dxfExport.js';
+import { buildRailingDXF, cutBarOutline, balusterOutline, balusterTopCutDeg } from '../dxfExport.js';
+import { handrailPieceSolid } from '../../geometry/railingRenderer.js';
 import { piecePitchDeg } from '../../geometry/railingSolver.js';
 
 const railed = (patch = {}, side = 'outer') =>
   buildStaircase({ ...createDefaultConfig(), railingEnabled: true, railingSections: [{ id: 'r1', side, fromStep: 0, toStep: null }], ...patch });
 const dxfTexts = (dxf) => dxf.split('\n').filter((line, i, all) => all[i - 1] === '1' && all[i - 2] !== undefined);
 
-test('handrail cuts: plumb at a post (−/+ pitch), the bisector at a join, cut length from the longer edge', () => {
+test('handrail cuts: plumb at a post (+/− pitch), the bisector at a join, cut length from the longer edge', () => {
   const r = railed();
   for (const run of r.railingModel.sections[0].runs) {
     const first = run.pieces[0];
     const last = run.pieces[run.pieces.length - 1];
     assert.equal(first.startCut.kind, 'post');
-    assert.ok(Math.abs(first.startCut.verticalDeg + piecePitchDeg(first)) < 1e-9, 'plumb cut at the start post');
+    assert.ok(Math.abs(first.startCut.verticalDeg - piecePitchDeg(first)) < 1e-9, 'plumb cut at the start post');
     assert.equal(last.endCut.kind, 'post');
-    assert.ok(Math.abs(last.endCut.verticalDeg - piecePitchDeg(last)) < 1e-9, 'plumb cut at the end post');
+    assert.ok(Math.abs(last.endCut.verticalDeg + piecePitchDeg(last)) < 1e-9, 'plumb cut at the end post');
     for (let i = 0; i < run.pieces.length - 1; i++) {
       const a = run.pieces[i];
       const b = run.pieces[i + 1];
@@ -314,6 +315,55 @@ test('handrail cuts: plumb at a post (−/+ pitch), the bisector at a join, cut 
     }
     for (const p of run.pieces) assert.ok(p.cutLengthMm >= p.lengthMm - 1e-9);
   }
+});
+
+// The drawn side view of a piece against the 3D solid of the same piece (user report 2026-12-29: the plumb cuts at posts
+// were drawn mirrored to the joins, so a piece with a post at one end and a join at the other came out wrong).
+test('the drawn handrail cuts are the 3D ones: post, join, mitre, under a stacked wanga', () => {
+  const stacked = {
+    stairPending: false, stairwellRoomEnabled: false, stairType: 'U', turn1Type: 'landing', turn2Type: 'landing', mergeLandings: false,
+    treadsLegA: 8, treadsLegB: 0, treadsLegC: 7, totalRise: 3150, rawStoreyHeightMm: null, treadGoing: 218, uFlightsStacked: true, railingSections: [{ id: 'r1', side: 'inner', fromStep: 0, toStep: 16 }],
+  };
+  const landing = { stairPending: false, stairType: 'L', turn1Type: 'landing', treadsLegA: 6, treadsLegB: 6 };
+  const seen = new Set();
+  for (const patch of [{}, landing, { ...landing, turnDirection: 'left' }, { ...landing, railingPostJoint: 'both' }, stacked, { ...stacked, railingPostJoint: 'both' }]) {
+    const [section] = railed(patch).railingModel.sections;
+    const h = section.handrail.heightMm;
+    for (const run of section.runs) {
+      run.pieces.forEach((piece, i) => {
+        // (a join that also turns in plan is a compound cut, given as two angles)
+        if (piece.startCut.planDeg > 1e-6 || piece.endCut.planDeg > 1e-6) return;
+        const solid = handrailPieceSolid(piece, { ...section.handrail, shape: 'rect' }, piece.startCut.kind === 'join' ? run.pieces[i - 1] : null, piece.endCut.kind === 'join' ? run.pieces[i + 1] : null);
+        const along = (c) => ['x', 'y', 'z'].reduce((sum, k) => sum + ((c[k] - piece.start[k]) * (piece.end[k] - piece.start[k])) / piece.lengthMm, 0);
+        const drawn = cutBarOutline(piece.lengthMm, h, piece.startCut.verticalDeg, piece.endCut.verticalDeg, 0, 0);
+        // the solid's corners: 0, 1 the bottom edge, 2, 3 the top one; the drawing: bottom start / end, top end / start
+        const real = [along(solid.start[0]), along(solid.end[0]), along(solid.end[2]), along(solid.start[2])];
+        const label = `${piece.startCut.kind}-${piece.endCut.kind}`;
+        real.forEach((u, k) => assert.ok(Math.abs(u - drawn[k].u) < 0.01, `${label} corner ${k}: 3D ${u}, drawn ${drawn[k].u}`));
+        assert.ok(Math.abs(piece.cutLengthMm - Math.max(real[1] - real[0], real[2] - real[3])) < 0.01, `${label}: cut length`);
+        seen.add(piece.startCut.kind).add(piece.endCut.kind);
+        if (piece.startCut.kind !== piece.endCut.kind) seen.add('mixed');
+      });
+    }
+  }
+  for (const kind of ['post', 'join', 'mitre', 'board', 'mixed']) assert.ok(seen.has(kind), `${kind} covered`);
+
+  // the balusters: both ends as the 3D cuts them (z = ± tan · distance along each cut's own direction)
+  const opposite = [];
+  for (const patch of [{ stairType: 'straight' }, stacked]) {
+    const [section] = railed(patch).railingModel.sections;
+    for (const b of section.balusters) {
+      const tan = (d) => Math.tan((d * Math.PI) / 180);
+      const drawn = balusterOutline({ heightMm: b.heightMm, topCutDeg: balusterTopCutDeg(b), bottomCutDeg: b.bottomCutDeg }, 30);
+      const same = b.cutDir.x * b.bottomCutDir.x + b.cutDir.y * b.bottomCutDir.y;
+      if (same < 0) opposite.push(b);
+      for (const p of drawn) {
+        const real = p === drawn[0] || p === drawn[3] ? p.v * tan(b.bottomCutDeg) : b.heightMm + p.v * same * tan(b.topCutDeg);
+        assert.ok(Math.abs(p.u - real) < 0.01, `${b.id}: ${p.u} / ${real}`);
+      }
+    }
+  }
+  assert.ok(opposite.length > 0, 'a baluster under a stacked wanga covered');
 });
 
 test('baluster cuts: top at the handrail pitch; bottom flat on a tread (overlay), parallel to the rail on a housed wanga', () => {

@@ -43,7 +43,7 @@ import { railingEndKey, railingRunKey, sanitizeRailingEndOffsets, sanitizeRailin
 
 // (the manual-edit layer of a handrail lives in railingProfileModel.js; re-exported for existing importers)
 export { railingEndKey, sanitizeRailingEndOffsets, MAX_RAILING_END_OFFSET_MM } from './railingProfileModel.js';
-import { RAILING_INFILL, isGlassInfill, glassLateralOffsetMm, glassType, panesForRun, intermediatePostSplits, splitPathAt, planCornerSplits } from './railingGlass.js';
+import { RAILING_INFILL, isGlassInfill, glassLateralOffsetMm, glassType, panesForRun, MIN_PANE_HEIGHT_MM, intermediatePostSplits, splitPathAt, planCornerSplits } from './railingGlass.js';
 import { starterNewelTread } from './starterSteps.js';
 import { sanitizeRailingPostEdits, manualRailingPostId, SUPPRESS_MATCH_MM, MANUAL_POST_MIN_FROM_END_MM } from './railingPostEdits.js';
 import { wallRailAllowed } from './stairwell.js';
@@ -154,6 +154,7 @@ const planDist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 
 const rad = (d) => (d * Math.PI) / 180;
 const deg = (r) => (r * 180) / Math.PI;
+const planLength = (path) => path.slice(1).reduce((sum, p, i) => sum + planDist(path[i], p), 0);
 const planLen = (p) => Math.hypot(p.end.x - p.start.x, p.end.y - p.start.y);
 // Pitch of a handrail piece, degrees above horizontal (negative going down).
 export function piecePitchDeg(piece) {
@@ -162,17 +163,17 @@ export function piecePitchDeg(piece) {
 
 /**
  * Cut angles of the handrail pieces of ONE run (mutates the pieces it is given — freshly built by buildSection).
- * `startCut`/`endCut` = { kind: 'post'|'join', verticalDeg, planDeg }:
+ * `startCut`/`endCut` = { kind: 'post'|'join'|'mitre'|'board', verticalDeg, planDeg } (the last two set later, cutOff):
  *  - verticalDeg: the cut seen from the side, measured from the square (perpendicular-to-the-axis) cut. In the
  *    piece's own side view (u along its axis, v up, the axis at v = 0) the cut line through the axis end reaches the
  *    top edge (v = +h/2) at u = +(h/2)·tan(verticalDeg) at the start and at u = L − (h/2)·tan(verticalDeg) at the
- *    end. A run's end at a post is a plumb cut (start −pitch, end +pitch); a join between two pieces of the run is
+ *    end — one convention for every kind. A run's end at a post is a plumb cut (start +pitch, end −pitch: on a rising
+ *    piece the top edge runs ahead of the axis at both ends); a join between two pieces of the run is
  *    the bisector of their pitches (half the pitch change).
  *  - planDeg: seen from above, half the turn between the two pieces at a join (0 at a post, square in plan).
  * `cutLengthMm` = the longer of the piece's top and bottom edges — the length to cut it from.
  */
 function annotateCuts(runPieces, handrailHeight) {
-  const h2 = handrailHeight / 2;
   const pitches = runPieces.map(piecePitchDeg);
   const planDir = (p) => Math.atan2(p.end.y - p.start.y, p.end.x - p.start.x);
   const planTurnDeg = (a, b) => {
@@ -186,12 +187,20 @@ function annotateCuts(runPieces, handrailHeight) {
     const next = runPieces[i + 1];
     const alpha = pitches[i];
     piece.pitchDeg = alpha;
-    piece.startCut = prev ? { kind: 'join', verticalDeg: (alpha - pitches[i - 1]) / 2, planDeg: planTurnDeg(prev, piece) } : { kind: 'post', verticalDeg: -alpha, planDeg: 0 };
-    piece.endCut = next ? { kind: 'join', verticalDeg: (pitches[i + 1] - alpha) / 2, planDeg: planTurnDeg(piece, next) } : { kind: 'post', verticalDeg: alpha, planDeg: 0 };
-    const top = piece.lengthMm - h2 * Math.tan(rad(piece.startCut.verticalDeg)) - h2 * Math.tan(rad(piece.endCut.verticalDeg));
-    const bottom = piece.lengthMm + h2 * Math.tan(rad(piece.startCut.verticalDeg)) + h2 * Math.tan(rad(piece.endCut.verticalDeg));
-    piece.cutLengthMm = Math.max(top, bottom);
+    piece.startCut = prev ? { kind: 'join', verticalDeg: (alpha - pitches[i - 1]) / 2, planDeg: planTurnDeg(prev, piece) } : { kind: 'post', verticalDeg: alpha, planDeg: 0 };
+    piece.endCut = next ? { kind: 'join', verticalDeg: (pitches[i + 1] - alpha) / 2, planDeg: planTurnDeg(piece, next) } : { kind: 'post', verticalDeg: -alpha, planDeg: 0 };
   });
+  recutLengths(runPieces, handrailHeight);
+}
+
+// verticalDeg (annotateCuts' convention) of a piece's `end` ('start' | 'end') cut by the plane with this normal.
+function cutOff(piece, normal, end) {
+  const L = Math.hypot(piece.end.x - piece.start.x, piece.end.y - piece.start.y, piece.end.z - piece.start.z) || 1;
+  const d = { x: (piece.end.x - piece.start.x) / L, y: (piece.end.y - piece.start.y) / L, z: (piece.end.z - piece.start.z) / L };
+  const flat = Math.hypot(d.x, d.y) || 1; // the piece's up = (−d.z·d.x, −d.z·d.y, flat²) / flat
+  const up = (-d.z * (d.x * normal.x + d.y * normal.y)) / flat + flat * normal.z;
+  const tan = up / (d.x * normal.x + d.y * normal.y + d.z * normal.z);
+  return deg(Math.atan(end === 'start' ? -tan : tan));
 }
 
 // Pitch of the handrail piece above a plan point (the nearest piece in plan); with `withDir` also the plan direction
@@ -225,34 +234,40 @@ function sideChain(planTread, side) {
   return [planTread.frontEdge[idx], planTread.backEdge[idx]];
 }
 
-const pointKey = (p) => `${p.x.toFixed(4)},${p.y.toFixed(4)}`;
-
 // Offsets a plan polyline sideways by `distance` (positive = toward the stair interior for the outer side,
-// `sign` flips it for the inner one), mitring at the corners. Returns a Map from each input point (by
-// coordinates) to its offset position, so nodes sharing a plan position share the offset.
-function offsetLookup(points, distance, sign) {
+// `sign` flips it for the inner one), mitring at the corners. Returns the offset {x, y} position(s) of every input
+// point, by INDEX: consecutive points at one place share it, but not two flights running over the same plan line (a U's
+// inner lines with no gap between them — looked up by coordinates, flight A's handrail landed over flight C's wanga,
+// user report 2026-12-29). Where the line turns straight back (such a U's only corner) the point before the turn is
+// offset with the first leg, the one after it with the second; a single point there gets both.
+function offsetPoints(points, distance, sign) {
   const unique = [];
-  for (const p of points) if (unique.length === 0 || planDist(unique[unique.length - 1], p) > SAME_POINT_MM) unique.push({ x: p.x, y: p.y });
-  const lookup = new Map();
-  if (unique.length < 2) return lookup;
+  const groupOf = points.map((p) => {
+    if (unique.length === 0 || planDist(unique[unique.length - 1], p) > SAME_POINT_MM) unique.push({ x: p.x, y: p.y });
+    return unique.length - 1;
+  });
+  if (unique.length < 2) return points.map((p) => [{ x: p.x, y: p.y }]);
   const normals = [];
   for (let i = 0; i < unique.length - 1; i++) {
     const across = rotate90CW(unit({ x: unique[i + 1].x - unique[i].x, y: unique[i + 1].y - unique[i].y }));
     normals.push({ x: across.x * sign, y: across.y * sign });
   }
-  unique.forEach((p, i) => {
-    let n;
-    if (i === 0) n = normals[0];
-    else if (i === unique.length - 1) n = normals[normals.length - 1];
-    else {
-      const a = normals[i - 1];
-      const b = normals[i];
-      const denom = 1 + a.x * b.x + a.y * b.y;
-      n = denom < MITER_LIMIT ? b : { x: (a.x + b.x) / denom, y: (a.y + b.y) / denom };
-    }
-    lookup.set(pointKey(p), { x: p.x + n.x * distance, y: p.y + n.y * distance });
+  const moved = unique.map((p, i) => {
+    const at = (n) => ({ x: p.x + n.x * distance, y: p.y + n.y * distance });
+    if (i === 0) return [at(normals[0])];
+    if (i === unique.length - 1) return [at(normals[normals.length - 1])];
+    const a = normals[i - 1];
+    const b = normals[i];
+    const denom = 1 + a.x * b.x + a.y * b.y;
+    return denom < MITER_LIMIT ? [at(a), at(b)] : [at({ x: (a.x + b.x) / denom, y: (a.y + b.y) / denom })];
   });
-  return lookup;
+  return points.map((p, k) => {
+    const own = moved[groupOf[k]];
+    if (own.length === 1) return own;
+    const first = groupOf[k - 1] !== groupOf[k];
+    const last = groupOf[k + 1] !== groupOf[k];
+    return first && last ? own : [first ? own[0] : own[1]];
+  });
 }
 
 // --- bent handrail (etap 4) ------------------------------------------------------------------------------
@@ -348,13 +363,13 @@ function baseRailAlong(path, topAt, heightMm) {
     if (!next) break;
     const len = Math.hypot(next.x - path[i].x, next.y - path[i].y);
     const n = Math.floor(len / BASERAIL_SAMPLE_MM);
-    for (let k = 1; k < n; k++) stations.push({ x: path[i].x + ((next.x - path[i].x) * k) / n, y: path[i].y + ((next.y - path[i].y) * k) / n });
+    for (let k = 1; k < n; k++) stations.push({ x: path[i].x + ((next.x - path[i].x) * k) / n, y: path[i].y + ((next.y - path[i].y) * k) / n, z: path[i].z + ((next.z - path[i].z) * k) / n });
   }
   // At a path vertex two boards may meet (a plan corner, the end of a run at a corner): the rail lies on the HIGHER
   // of the top edges found just either side of it, never cutting into the board that rises past it.
   const nudge = (p, q, mm) => {
     const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-    return { x: p.x + ((q.x - p.x) / l) * mm, y: p.y + ((q.y - p.y) / l) * mm };
+    return { x: p.x + ((q.x - p.x) / l) * mm, y: p.y + ((q.y - p.y) / l) * mm, z: p.z };
   };
   const vertexIndex = new Map(path.map((p, k) => [p, k]));
   const topAround = (p) => {
@@ -495,10 +510,14 @@ function cumulativeLengths(path) {
 
 // The wanga's top edge (housed board) at a plan point: z on `upperCurve` of the segment the point projects
 // onto (nearest of them). null when no construction geometry is available — the caller falls back to the
-// nosing line + the top margin.
+// nosing line + the top margin. `point.z` = the nosing line's height there: where two boards run over the same plan line
+// (a U's inner wangi one above the other or side by side) the one on that level is taken, not merely the nearest in
+// plan — flight C's balusters stood on flight A's wanga (user report 2026-12-29).
+const PARALLEL_COS = 0.999;
 function wangaTopAt(point, stringerModel, geometries) {
   if (!stringerModel || !geometries) return null;
   let best = null;
+  const candidates = [];
   stringerModel.segments.forEach((segment, i) => {
     const geo = geometries[i];
     if (!geo || !geo.upperCurve || geo.upperCurve.length === 0) return;
@@ -509,11 +528,94 @@ function wangaTopAt(point, stringerModel, geometries) {
     const perp = Math.abs(-dx * ref.direction.y + dy * ref.direction.x);
     const outside = u < 0 ? -u : u > ref.length ? u - ref.length : 0;
     const distance = perp + outside;
-    if (!best || distance < best.distance) best = { distance, u: Math.min(ref.length, Math.max(0, u)), geo };
+    const candidate = { distance, outside, u: Math.min(ref.length, Math.max(0, u)), geo, direction: ref.direction, thickness: segment.thickness || 0 };
+    candidates.push(candidate);
+    if (!best || distance < best.distance) best = candidate;
   });
   if (!best) return null;
-  const polyline = curveToPolyline(best.geo.upperCurve);
-  return polyline.length >= 2 ? valueAtU(polyline, best.u) : null;
+  const topOf = (c) => {
+    const polyline = curveToPolyline(c.geo.upperCurve);
+    return polyline.length >= 2 ? valueAtU(polyline, c.u) : null;
+  };
+  const alongside = candidates.filter((c) => c !== best && c.outside <= SAME_POINT_MM && c.distance <= best.distance + c.thickness + SAME_POINT_MM && Math.abs(c.direction.x * best.direction.x + c.direction.y * best.direction.y) > PARALLEL_COS);
+  let top = topOf(best);
+  if (alongside.length === 0 || !Number.isFinite(point.z)) return top;
+  for (const c of alongside) {
+    const other = topOf(c);
+    if (other !== null && (top === null || Math.abs(other - point.z) < Math.abs(top - point.z))) top = other;
+  }
+  return top;
+}
+
+// The underside of ANOTHER flight's wanga running over a run's plan line (a U's inner wangi one above the other): a
+// function (point {x, y, z at nosing level}) → {z: its lower edge's height there, pitch: that edge's {deg, dir it rises
+// in}, segmentId}, or null where none is over it. A board
+// counts when the run's line is well inside its strip (boards side by side, each under its own handrail, do not).
+const SIDE_BY_SIDE_TOLERANCE_MM = 5;
+function boardAbove(stringerModel, geometries) {
+  const boards = (stringerModel?.segments || []).map((segment, i) => ({ segment, geo: geometries?.[i] })).filter(({ geo }) => geo?.upperCurve?.length || geo?.lowerCurve?.length);
+  const lines = boards.map(({ segment, geo }) => {
+    const { start, direction } = segment.referenceLine;
+    const n = segment.inwardNormal || { x: 0, y: 0 };
+    const t = segment.thickness || 0;
+    return { start: { x: start.x + (n.x * t) / 2, y: start.y + (n.y * t) / 2 }, direction, t, lower: geo.lowerCurve?.length ? curveToPolyline(geo.lowerCurve) : null, upper: geo.upperCurve?.length ? curveToPolyline(geo.upperCurve) : null, segment };
+  });
+  const at = (p) => {
+    const over = [];
+    for (const l of lines) {
+      if (!l.lower) continue;
+      const dx = p.x - l.start.x;
+      const dy = p.y - l.start.y;
+      const u = dx * l.direction.x + dy * l.direction.y;
+      const across = Math.abs(-dx * l.direction.y + dy * l.direction.x);
+      if (across > l.t - SIDE_BY_SIDE_TOLERANCE_MM || u < l.lower[0].u || u > l.lower[l.lower.length - 1].u) continue;
+      const top = l.upper ? valueAtU(l.upper, u) : valueAtU(l.lower, u) + 1;
+      const z = valueAtU(l.lower, u);
+      const u2 = u + 1 <= l.lower[l.lower.length - 1].u ? u + 1 : u - 1;
+      const slope = (valueAtU(l.lower, u2) - z) / (u2 - u);
+      over.push({ z, top, direction: l.direction, segmentId: l.segment.id, pitch: { deg: deg(Math.atan(Math.abs(slope))), dir: slope >= 0 ? l.direction : { x: -l.direction.x, y: -l.direction.y } } });
+    }
+    if (over.length < 2) return null; // only the run's own wanga
+    over.sort((a, b) => a.top - b.top);
+    const own = over.reduce((best, c, i) => (Math.abs(c.top - p.z) < Math.abs(over[best].top - p.z) ? i : best), 0);
+    const above = over[own + 1];
+    if (!above || Math.abs(above.direction.x * over[own].direction.x + above.direction.y * over[own].direction.y) < PARALLEL_COS) return null;
+    return above;
+  };
+  return at;
+}
+
+// Where the handrail's axis (`axisMm` above the path) meets the board over it: {s: plan mm along the path, board}; null
+// when it passes under no board.
+const STACKED_SAMPLE_MM = 10;
+function meetsBoardAbove(path, above, axisMm) {
+  const cum = cumulativeLengths(path);
+  const total = cum[cum.length - 1];
+  const clear = (s) => {
+    const p = pointAt(path, cum, s);
+    const board = above(p);
+    return board ? board.z - (p.z + axisMm) : Infinity;
+  };
+  let hi = null;
+  for (let s = 0; s < total && hi === null; s += STACKED_SAMPLE_MM) if (clear(s) <= 0) hi = s;
+  if (hi === null && clear(total) <= 0) hi = total;
+  if (hi === null || hi < MIN_RUN_MM) return null;
+  let lo = Math.max(0, hi - STACKED_SAMPLE_MM);
+  for (let k = 0; k < 20; k++) {
+    const mid = (lo + hi) / 2;
+    if (clear(mid) <= 0) hi = mid;
+    else lo = mid;
+  }
+  return { s: hi, board: above(pointAt(path, cum, hi)) };
+}
+
+// The end cut of a handrail piece lying against the underside of the board over it: along that underside (`normal` = the
+// cut plane's, out of the piece).
+function boardCut(piece, board) {
+  const a = unit({ x: piece.end.x - piece.start.x, y: piece.end.y - piece.start.y });
+  const phi = Math.atan(Math.tan(rad(board.pitch.deg)) * (board.pitch.dir.x * a.x + board.pitch.dir.y * a.y));
+  const normal = { x: -Math.sin(phi) * a.x, y: -Math.sin(phi) * a.y, z: Math.cos(phi) };
+  return { kind: 'board', verticalDeg: cutOff(piece, normal, 'end'), planDeg: 0, normal };
 }
 
 // --- handrail ends at posts ---------------------------------------------------------------------------------------
@@ -633,14 +735,12 @@ function handrailMitre(piece, post, end) {
   let n = { x: ax.x / al, y: ax.y / al, z: ax.z / al + vz };
   const nl = Math.hypot(n.x, n.y, n.z) || 1;
   n = { x: n.x / nl, y: n.y / nl, z: n.z / nl };
-  // (the workshop's angle: the cut off square to the axis, signed as the plumb cut at that end)
-  const off = deg(Math.acos(Math.min(1, Math.abs((n.x * ax.x + n.y * ax.y + n.z * ax.z) / al))));
   const zAt = (x, y) => P.z - (n.x * (x - P.x) + n.y * (y - P.y)) / n.z;
   const c = post.position;
   const topZ = Math.max(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => zAt(c.x + i * half, c.y + k * half)));
-  return { cut: { kind: 'mitre', verticalDeg: end === 'start' ? -off : off, planDeg: 0, normal: n }, post: { point: { ...P }, normal: n, topZ } };
+  return { cut: { kind: 'mitre', verticalDeg: cutOff(piece, n, end), planDeg: 0, normal: n }, post: { point: { ...P }, normal: n, topZ } };
 }
-// the pieces' cut lengths again (annotateCuts' formula) after a cut changed
+// the pieces' cut lengths: the longer of the top and bottom edges (again after a cut changed)
 function recutLengths(runPieces, handrailHeight) {
   const h2 = handrailHeight / 2;
   for (const piece of runPieces) {
@@ -917,11 +1017,8 @@ function buildWallRail(stretch, { config, sign, offsetMm, centre, handrailHeight
   const gap = Math.max(0, Number(config.stairwellWallGapMm) || 0);
   // into the stair from the outer line: the wall is `gap` outside it, the axis clearance + half the width inside the wall
   const axisInset = clearance + width / 2 - gap;
-  const lookup = offsetLookup(stretch.path, axisInset - offsetMm, sign);
-  const moved = stretch.path.map((p) => {
-    const m = lookup.get(pointKey(p));
-    return m ? { ...p, x: m.x, y: m.y } : { ...p };
-  });
+  const lookup = offsetPoints(stretch.path, axisInset - offsetMm, sign);
+  const moved = stretch.path.flatMap((p, k) => lookup[k].map((m) => ({ ...p, x: m.x, y: m.y })));
   const path = simplifyPath(moved);
   if (path.length < 2) return null;
   const pieces = [];
@@ -1044,14 +1141,11 @@ function buildSection(section, ctx) {
 
   // --- the nosing-line nodes (offset sideways as ONE polyline so the corners are mitred)
   const treadChains = buildTreadChains(planLayout, fromStep, toStep, side, riserHeight);
-  const offset = offsetLookup(treadChains.flatMap((c) => c.points), offsetMm, sign);
-  const shift = (p) => {
-    const moved = offset.get(pointKey(p));
-    return moved ? { x: moved.x, y: moved.y, z: p.z } : { ...p };
-  };
+  const offset = offsetPoints(treadChains.flatMap((c) => c.points), offsetMm, sign);
   const nodes = [];
+  let pointIndex = 0;
   for (const chain of treadChains) {
-    chain.shifted = chain.points.map(shift);
+    chain.shifted = chain.points.flatMap((p) => offset[pointIndex++].map((m) => ({ x: m.x, y: m.y, z: p.z })));
     for (const p of chain.shifted) {
       const last = nodes[nodes.length - 1];
       if (last && Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z) < SAME_POINT_MM) continue;
@@ -1064,13 +1158,15 @@ function buildSection(section, ctx) {
   }
   // Treads lying on the concrete flight (concreteStair.js; a section reaches them only with `concreteRailingEnabled`,
   // user request 2026-11-04): no wanga there — the posts and the balusters stand ON the cladding treads, as on an
-  // overlay wanga. `onConcreteAt` = the point belongs to such a tread (its nearest tread chain).
+  // overlay wanga. `onConcreteAt` = the point {x, y, z at nosing level} belongs to such a tread (its nearest tread chain;
+  // one far above or below it — the other flight of a U over the same line — is further away).
   const concreteTreads = new Set(treadChains.filter((c) => planLayout.treads[c.index]?.onConcrete).map((c) => c.index));
   const onConcreteAt = (p) => {
     if (!concreteTreads.size) return false;
     let best = null;
     for (const c of treadChains) {
-      const d = distToPolyline(c.shifted, p);
+      const off = Math.max(c.zFront - p.z, p.z - c.zBack, 0);
+      const d = distToPolyline(c.shifted, p) + Math.max(0, off - 2 * riserHeight);
       if (!best || d < best.d) best = { d, index: c.index };
     }
     return !!best && concreteTreads.has(best.index);
@@ -1079,7 +1175,10 @@ function buildSection(section, ctx) {
   if (section.mount === 'wall') return wallOnlySection(base, nodes, { config, sign, offsetMm, handrailHeight, section });
 
   const reuseDistance = config.postSize * POST_REUSE_TOLERANCE_FACTOR;
-  const existingNear = (p) => (postModels || []).find((post) => Math.hypot(post.position.x - p.x, post.position.y - p.y) < reuseDistance) ?? null;
+  // (a post beside the place in plan but on another level is not there: the end newel of flight C stands over flight A
+  // when nothing is left between a U's flights — `z` = the nosing line's height at the place)
+  const onLevel = (post, z) => post.elevation.bottom <= z + config.railingHeightMm && post.elevation.top >= z - config.railingHeightMm;
+  const existingNear = (p, z = p.z) => (postModels || []).find((post) => Math.hypot(post.position.x - p.x, post.position.y - p.y) < reuseDistance && onLevel(post, z)) ?? null;
   // Glass between posts: a pane cannot turn a plan corner, so every corner gets a post (even with a bent handrail),
   // and a run longer than one pane gets intermediate posts.
   const split = splitIntoRuns(nodes, infill === RAILING_INFILL.GLASS_POSTS ? { ...config, railingBent: false } : config, (p) => existingNear(p) !== null);
@@ -1147,7 +1246,7 @@ function buildSection(section, ctx) {
   const nominalPosts = [];
   // a post moved by hand stands where it was put: a structural post it was moved away from keeps standing, the
   // balustrade gets its own post there
-  const existingAt = (spot) => (spot.moved ? null : existingNear(spot.at));
+  const existingAt = (spot) => (spot.moved ? null : (existingNear(spot.at, Math.min(...spot.zs)) ?? existingNear(spot.at, Math.max(...spot.zs))));
   for (const spot of spots) {
     const existing = existingAt(spot);
     if (existing) {
@@ -1163,7 +1262,7 @@ function buildSection(section, ctx) {
       ...(spot.kind === 'manual' ? { manual: true, sectionId: section.id, manualId: spot.manualId, s: spot.s } : {}),
       position: { x: spot.at.x, y: spot.at.y },
       // (on a concrete step the post stands on its cladding tread)
-      elevation: { bottom: onConcreteAt(spot.at) ? Math.min(...spot.zs) : Math.max(0, Math.min(...spot.zs) - stairDepth), top: railTop(Math.max(...spot.zs)) + (config.railingPostTopAboveHandrailMm || 0) },
+      elevation: { bottom: onConcreteAt({ ...spot.at, z: spot.zs[0] }) ? Math.min(...spot.zs) : Math.max(0, Math.min(...spot.zs) - stairDepth), top: railTop(Math.max(...spot.zs)) + (config.railingPostTopAboveHandrailMm || 0) },
       size: config.railingPostSizeMm,
     });
   }
@@ -1189,8 +1288,8 @@ function buildSection(section, ctx) {
   base.wallRailEnds = { start: wallRailPaths.some((w) => w.which === 'start'), end: wallRailPaths.some((w) => w.which === 'end') };
   const halfAt = (spot) => halves.get(spot.id) ?? 0;
   const postClearances = [
-    ...base.posts.filter((p) => !p.removed).map((p) => ({ position: p.position, half: p.size / 2 })),
-    ...(postModels || []).map((p) => ({ position: p.position, half: p.size / 2 })),
+    ...base.posts.filter((p) => !p.removed).map((p) => ({ position: p.position, half: p.size / 2, post: p })),
+    ...(postModels || []).map((p) => ({ position: p.position, half: p.size / 2, post: p })),
   ];
 
   // --- handrail runs (the centre line of the profile: its TOP is `railingHeightMm` above the nosing line)
@@ -1214,15 +1313,16 @@ function buildSection(section, ctx) {
     let best = null;
     for (const post of [...(postModels || []), ...base.posts.filter((p) => !p.removed)]) {
       const d = Math.hypot(post.position.x - spot.at.x, post.position.y - spot.at.y);
-      if (d <= MAX_END_FIT_FACTOR * post.size && (!best || d < best.d)) best = { post, d };
+      if (d <= MAX_END_FIT_FACTOR * post.size && onLevel(post, spot.zs[0]) && (!best || d < best.d)) best = { post, d };
     }
     return best?.post ?? null;
   };
   const ownRemoved = (spot) => base.posts.some((p) => p.postId === spot.id && p.removed);
   const postAtSpot = (spot) => existingAt(spot) ?? base.posts.find((p) => p.postId === spot.id && !p.removed) ?? (ownRemoved(spot) ? standingNear(spot) : null);
   const runPostId = (spot) => (ownRemoved(spot) ? (standingNear(spot)?.postId ?? postIdAt.get(spot.id)) : postIdAt.get(spot.id));
-  const runPaths = []; // every run's final path — what a baluster / pane under an adjusted handrail reads its height from
-  const runNodePaths = []; // every run's nosing nodes and whether it carries infill (overlay balusters are kept to them)
+  // every run: its nosing nodes and whether it carries infill (overlay balusters are kept to them), its final path (what
+  // a baluster under an adjusted handrail reads its height from) and its handrail pieces
+  const runLines = [];
   // Base rail (podporęcz): only on a housed wanga — there the balusters stand on the wanga's top edge, and the base
   // rail lies on that edge along each handrail run, the balusters standing in it (on an overlay wanga they stand on
   // the treads: nothing to put a base rail on).
@@ -1232,6 +1332,7 @@ function buildSection(section, ctx) {
   if (config.railingBaseRail && !baseRailOn) {
     base.diagnostics.push(diag(section.id, 'RAILING-BASERAIL-NOT-APPLICABLE', `Balustrada ${section.id}: podporęcz jest tylko przy wandze wpuszczanej — przy nakładanej tralki stoją na stopniach, podporęcz pominięta.`, 'INFO'));
   }
+  const boardOver = boardAbove(stringerModels?.[side], stringerConstruction?.[side]);
   runs.forEach((run, j) => {
     const startPostId = runPostId(spots[j]);
     const endPostId = runPostId(spots[j + 1]);
@@ -1261,9 +1362,14 @@ function buildSection(section, ctx) {
     const mitreStart = j === 0 && startPost && fit.startFitted && endJointIsMitre(endJoints, config, railingEndKey(section.id, startPostId, 'start'), 'start');
     const mitreEnd = j === runs.length - 1 && endPost && fit.endFitted && endJointIsMitre(endJoints, config, railingEndKey(section.id, endPostId, 'end'), 'end');
     let path = fit.path;
+    // another flight's wanga over this run (stacked inner wangi): the handrail ends on its underside, cut along it —
+    // it cannot go on through the board to the post (user report 2026-12-29)
+    const under = meetsBoardAbove(fit.path, boardOver, config.railingHeightMm - handrailHeight / 2);
     if (mitreStart) path = pathToPostCentre(path, startPost);
-    if (mitreEnd) path = [...pathToPostCentre([...path].reverse(), endPost)].reverse();
-    runPaths.push(path);
+    if (mitreEnd && !under) path = [...pathToPostCentre([...path].reverse(), endPost)].reverse();
+    // (the whole line up to the post: what the infill past the handrail's end is laid along)
+    const fullPath = path;
+    if (under) path = splitPathAt(path, [under.s + (mitreStart ? planLength(path) - planLength(fit.path) : 0)])[0];
     const runPieces = [];
     for (let i = 0; i < path.length - 1; i++) {
       const start = centre(path[i]);
@@ -1276,15 +1382,16 @@ function buildSection(section, ctx) {
       runPieces[0].startCut = m.cut;
       postTopCuts[startPost.postId] = m.post;
     }
-    if (mitreEnd && runPieces.length) {
+    if (under && runPieces.length) runPieces[runPieces.length - 1].endCut = boardCut(runPieces[runPieces.length - 1], under.board);
+    if (mitreEnd && !under && runPieces.length) {
       const m = handrailMitre(runPieces[runPieces.length - 1], endPost, 'end');
       runPieces[runPieces.length - 1].endCut = m.cut;
       postTopCuts[endPost.postId] = m.post;
     }
-    if (mitreStart || mitreEnd) recutLengths(runPieces, handrailHeight);
+    if (mitreStart || mitreEnd || under) recutLengths(runPieces, handrailHeight);
     pieces.push(...runPieces);
     for (const node of run) {
-      const lineZ = zOnPaths([path], node);
+      const lineZ = zOnPaths([fullPath], node);
       if (lineZ !== null) heights.push(config.railingHeightMm + lineZ - node.z);
     }
     base.runs.push({
@@ -1294,23 +1401,30 @@ function buildSection(section, ctx) {
       pieces: runPieces,
       bent,
       startAtPostFace: fit.startFitted,
-      endAtPostFace: fit.endFitted,
+      endAtPostFace: fit.endFitted && !under,
+      ...(under ? { endAtBoard: under.board.segmentId } : {}), // the handrail ends under this wanga, short of its end post
       startOffsetMm,
       endOffsetMm,
       // for the side-view editor (railingProfileView.js): all at nosing level, plan x/y + z
-      profile: { final: path, auto: cut.path, base: moved, nosing: run, control: shaped.control },
+      profile: { final: fullPath, auto: cut.path, base: moved, nosing: run, control: shaped.control },
     });
 
     // a run with no infill (railingPostEdits.js `bare`): the handrail on its two posts only
     const bareRun = bare.has(runKey);
     base.runs[base.runs.length - 1].bare = bareRun;
-    runNodePaths.push({ path: run, bare: bareRun });
+    runLines.push({ nodes: run, bare: bareRun, path: fullPath, pieces: runPieces, runIndex: j });
     if (bareRun) return;
 
+    // what stands under the handrail's line at p: the handrail, or the wanga over it where that is lower
+    const infillTop = (p) => {
+      const rail = railTop(p.z) - handrailHeight;
+      const board = under ? boardOver(p) : null;
+      return board && board.z < rail ? { z: board.z, pitch: board.pitch } : { z: rail, pitch: null };
+    };
     if (baseRail) {
       // (none over the concrete flight — no wanga there)
-      const railPieces = baseRailAlong(path, (p) => (onConcreteAt(p) ? null : wangaTopAt(p, stringerModels?.[side], stringerConstruction?.[side])), baseRail.heightMm).filter(
-        (piece) => !onConcreteAt({ x: (piece.start.x + piece.end.x) / 2, y: (piece.start.y + piece.end.y) / 2 })
+      const railPieces = baseRailAlong(fullPath, (p) => (onConcreteAt(p) ? null : wangaTopAt(p, stringerModels?.[side], stringerConstruction?.[side])), baseRail.heightMm).filter(
+        (piece) => !onConcreteAt({ x: (piece.start.x + piece.end.x) / 2, y: (piece.start.y + piece.end.y) / 2, z: (piece.start.z + piece.end.z) / 2 })
       );
       baseRail.runs.push({ pieces: railPieces });
       baseRail.pieces.push(...railPieces);
@@ -1320,7 +1434,7 @@ function buildSection(section, ctx) {
       // The glass of this run (railingGlass.js): the pane top under the handrail (a bent handrail's own line), the
       // bottom on the wanga's side (rotule) or above the wanga / the nosing line (between posts).
       // the handrail's own line (it may leave the raw nosing line: bent, corrected at a post, a stub dropped)
-      const lineZ = (p) => zOnPaths([path], p) ?? p.z;
+      const lineZ = (p) => zOnPaths([fullPath], p) ?? p.z;
       const wangaTop = (p) => wangaTopAt(p, stringerModels?.[side], stringerConstruction?.[side]);
       const cut = constructionType === CONSTRUCTION_TYPES.CUT;
       const groundAt = (p) => {
@@ -1328,20 +1442,37 @@ function buildSection(section, ctx) {
         if (glassSide) return overlay ? p.z - (riserHeight || 0) : (wangaTop(p) ?? p.z);
         return overlay ? p.z : (wangaTop(p) ?? p.z);
       };
-      const result = panesForRun(run, {
+      // (under another flight's wanga: the pane's top follows it from where the handrail ends — a vertex there — as far
+      // as a pane fits between the two wangi)
+      let glassRun = run;
+      if (under) {
+        const cum = cumulativeLengths(run);
+        const total = cum[cum.length - 1];
+        const least = MIN_PANE_HEIGHT_MM + (glassSide ? 0 : (config.railingGlassTopGapMm ?? 20) + (config.railingGlassBottomGapMm ?? 20));
+        const free = (s) => {
+          const p = pointAt(run, cum, s);
+          return infillTop({ ...p, z: lineZ(p) }).z - groundAt(p);
+        };
+        let last = total;
+        while (last > under.s && free(last) < least) last -= STACKED_SAMPLE_MM;
+        const at = Math.min(under.s, last - STACKED_SAMPLE_MM);
+        const parts = splitPathAt(run, last < total ? [at, last] : [at]);
+        glassRun = [...parts[0], ...parts[1].slice(1)];
+      }
+      const result = panesForRun(glassRun, {
         config,
         sectionId: section.id,
         runIndex: j,
         startClearMm: halfAt(spots[j]),
         endClearMm: halfAt(spots[j + 1]),
-        railBottomAt: (p) => railTop(lineZ(p)) - handrailHeight,
+        railBottomAt: (p) => infillTop({ ...p, z: lineZ(p) }).z,
         groundAt,
       });
       base.glassPanes.push(...result.panes);
       for (const message of result.diagnostics) base.diagnostics.push(diag(section.id, 'RAILING-GLASS-PANE-LOW', `Balustrada ${section.id}: ${message}`));
     } else if (constructionType !== CONSTRUCTION_TYPES.CUT) {
       // Housed wanga: evenly spread along this run, standing on the wanga's top edge (or in the base rail on it).
-      const cumulative = cumulativeLengths(path);
+      const cumulative = cumulativeLengths(fullPath);
       const total = cumulative[cumulative.length - 1];
       // a run fitted to a post already starts/ends on that post's face
       const startHalf = fit.startFitted ? 0 : halfAt(spots[j]);
@@ -1351,18 +1482,21 @@ function buildSection(section, ctx) {
       const gap = (usable - n * balusterSize) / (n + 1);
       for (let b = 0; b < n; b++) {
         const s = startHalf + gap * (b + 1) + balusterSize * b + balusterSize / 2;
-        const p = pointAt(path, cumulative, s);
+        const p = pointAt(fullPath, cumulative, s);
         // (over the concrete flight the balusters stand on the treads — the overlay rhythm below)
         if (onConcreteAt(p)) continue;
         const top = wangaTopAt(p, stringerModels?.[side], stringerConstruction?.[side]);
         // the wanga's own slope under it (its top at the baluster's two faces along the path): the bottom cut
-        const p0 = pointAt(path, cumulative, Math.max(0, s - balusterSize / 2));
-        const p1 = pointAt(path, cumulative, Math.min(total, s + balusterSize / 2));
+        const p0 = pointAt(fullPath, cumulative, Math.max(0, s - balusterSize / 2));
+        const p1 = pointAt(fullPath, cumulative, Math.min(total, s + balusterSize / 2));
         const t0 = wangaTopAt(p0, stringerModels?.[side], stringerConstruction?.[side]);
         const t1 = wangaTopAt(p1, stringerModels?.[side], stringerConstruction?.[side]);
         const run01 = Math.hypot(p1.x - p0.x, p1.y - p0.y);
         const wangaSlope = !baseRailHeight && t0 !== null && t1 !== null && run01 > 1e-6 ? { deg: deg(Math.atan2(t1 - t0, run01)), dir: unit({ x: p1.x - p0.x, y: p1.y - p0.y }) } : null;
-        balusters.push({ treadIndex: null, position: { x: p.x, y: p.y }, zBottom: (top ?? p.z + (config.stringerTopMarginMm || 0)) + baseRailHeight, zTop: railTop(p.z) - handrailHeight, ...(wangaSlope ? { wangaSlope } : {}) });
+        const zBottom = (top ?? p.z + (config.stringerTopMarginMm || 0)) + baseRailHeight;
+        const upTo = infillTop(p);
+        if (upTo.pitch && upTo.z - zBottom <= maxClear) continue; // the wedge between the two wangi is narrow enough
+        balusters.push({ treadIndex: null, runIndex: j, position: { x: p.x, y: p.y }, zBottom, zTop: upTo.z, railPieces: runPieces, ...(upTo.pitch ? { topCut: upTo.pitch } : {}), ...(wangaSlope ? { wangaSlope } : {}) });
       }
     }
   });
@@ -1380,18 +1514,24 @@ function buildSection(section, ctx) {
       const k = Math.max(1, Math.ceil(length / pitch));
       for (let b = 0; b < k; b++) {
         const p = pointAt(path, cumulative, (length * (b + 0.5)) / k);
-        const onPost = postClearances.some((post) => Math.hypot(post.position.x - p.x, post.position.y - p.y) < post.half + balusterSize / 2 + 5);
+        const onPost = postClearances.some((post) => onLevel(post.post, p.z) && Math.hypot(post.position.x - p.x, post.position.y - p.y) < post.half + balusterSize / 2 + 5);
         if (onPost) continue;
         // under the handrail's OWN line (bent, corrected at a post, or carried straight to a post) — not the raw nosing
         // line
         // only along a run that carries infill (a run left bare by hand, or the stretch past a moved end, has none)
-        const nearest = runNodePaths.reduce((best, r) => {
-          const d = distToPolyline(r.path, p);
-          return !best || d < best.d ? { d, bare: r.bare } : best;
+        // (and the run on ITS level: another flight may run over the same plan line)
+        const nearest = runLines.reduce((best, r) => {
+          const d = distToPolyline(r.nodes, p);
+          const dz = Math.abs((zOnPaths([r.nodes], p) ?? p.z) - p.z);
+          return !best || d < best.d - SAME_POINT_MM || (d < best.d + SAME_POINT_MM && dz < best.dz) ? { d, dz, run: r } : best;
         }, null);
-        if (!nearest || nearest.bare || nearest.d > SAME_POINT_MM * 2) continue;
-        const lineZ = zOnPaths(runPaths, p) ?? p.z;
-        balusters.push({ treadIndex: chain.index, position: { x: p.x, y: p.y }, zBottom: chain.zFront, zTop: railTop(lineZ) - handrailHeight });
+        if (!nearest || nearest.run.bare || nearest.d > SAME_POINT_MM * 2) continue;
+        const lineZ = zOnPaths([nearest.run.path], p) ?? p.z;
+        const rail = railTop(lineZ) - handrailHeight;
+        const under = base.runs[nearest.run.runIndex].endAtBoard ? boardOver(p) : null;
+        const zTop = under ? Math.min(rail, under.z) : rail;
+        if (zTop < rail && zTop - chain.zFront <= maxClear) continue;
+        balusters.push({ treadIndex: chain.index, runIndex: nearest.run.runIndex, position: { x: p.x, y: p.y }, zBottom: chain.zFront, zTop, ...(zTop < rail ? { topCut: under.pitch } : {}), railPieces: nearest.run.pieces });
       }
     }
   }
@@ -1419,7 +1559,7 @@ function buildSection(section, ctx) {
   for (const run of base.runs) {
     const ends = [[run.startPostId, run.pieces[0]?.start], [run.endPostId, run.pieces[run.pieces.length - 1]?.end]];
     for (const [postId, pt] of ends) {
-      if (!pt || !postId) continue;
+      if (!pt || !postId || (run.endAtBoard && postId === run.endPostId && pt !== run.pieces[0].start)) continue;
       const need = pt.z + handrailHeight / 2 + (config.railingPostTopAboveHandrailMm || 0);
       postTopNeeds[postId] = Math.max(postTopNeeds[postId] ?? -Infinity, need);
     }
@@ -1447,11 +1587,11 @@ function buildSection(section, ctx) {
     .map((b, i) => {
       // Top: cut to the pitch of the handrail piece above it. Bottom: flat on a tread (overlay wanga), or along the
       // wanga's top edge, which runs parallel to the handrail (housed wanga) — an approximation stated in the DXF.
-      const under = pitchUnder(pieces, b.position, true);
+      const { wangaSlope, railPieces, topCut, ...rest } = b;
+      const under = topCut ?? pitchUnder(railPieces, b.position, true);
       const topCutDeg = under.deg;
       // (a housed wanga: its own top's slope where measured, else the handrail's)
-      const { wangaSlope, ...rest } = b;
-      const bottomCutDeg = constructionType === CONSTRUCTION_TYPES.CUT || b.treadIndex !== null ? 0 : wangaSlope ? wangaSlope.deg : topCutDeg;
+      const bottomCutDeg = constructionType === CONSTRUCTION_TYPES.CUT || b.treadIndex !== null ? 0 : wangaSlope ? wangaSlope.deg : pitchUnder(railPieces, b.position);
       const heightMm = b.zTop - b.zBottom;
       const half = balusterSize / 2;
       const longPointMm = heightMm + half * (Math.tan(rad(topCutDeg)) + Math.tan(rad(bottomCutDeg)));
@@ -1482,6 +1622,10 @@ function buildSection(section, ctx) {
     base.diagnostics.push(diag(section.id, 'RAILING-PROFILE-POINT-SKIPPED', `Balustrada ${section.id}: ${skippedPoints} ręcznych punktów poręczy leży poza swoim biegiem (bieg się skrócił albo zmienił) — pominięte. Usuń je w edytorze „Profil poręczy” (Resetuj bieg).`, 'INFO'));
   }
   base.heightAboveNosing = heights.length ? { minMm: Math.min(...heights), maxMm: Math.max(...heights) } : null;
+  const underBoards = base.runs.filter((r) => r.endAtBoard).length;
+  if (underBoards > 0) {
+    base.diagnostics.push(diag(section.id, 'RAILING-RAIL-UNDER-STRINGER', `Balustrada ${section.id}: poręcz niższego biegu kończy się skosem na spodzie wangi biegu wyżej (wangi jedna nad drugą) — nie dochodzi do słupa; tralki za nią sięgają do spodu tej wangi.`, 'INFO'));
+  }
   const steps = joins.filter((j) => j.kind === 'step').length;
   if (steps > 0) {
     base.diagnostics.push(diag(section.id, 'RAILING-RAIL-STEP', `Balustrada ${section.id}: poręcz kończy się przy słupku i zaczyna na innej wysokości w ${steps} miejscu(ach) (podest / dusza zakrętu) — połączenie ze słupkiem do dopracowania w warsztacie.`, 'INFO'));
@@ -1730,6 +1874,8 @@ function buildOpeningSection(id, path, ctx, closed) {
     let best = null;
     for (const p of stairPosts) {
       const d = Math.hypot(p.position.x - at.x, p.position.y - at.y);
+      // (on another level — flight A's start newel under a U's exit — it is not there)
+      if (p.elevation.top < z - height) continue;
       if (d <= RAILING_OPENING_REUSE_FACTOR * p.size && (!best || d < best.d)) best = { p, d };
     }
     return best?.p ?? null;

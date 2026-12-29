@@ -889,3 +889,55 @@ test('a hand edit that lifts the board off a tread: STRINGER-TREAD-SUPPORT is a 
     assert.ok(!gate.diagnostics.some((d) => d.ruleId === 'STRINGER-TREAD-SUPPORT' && d.severity === 'ERROR'));
   }
 });
+
+// --- SPLINE on boards with landings (user report 2026-12-29: 500 mm boards instead of 320, 700 mm on the slope — the
+// spline swung ±120 mm along the long straight edges and both contours were pushed out as a whole for it)
+const LANDING_FLIGHTS = {
+  Uland: { stairType: 'U', turn1Type: 'landing', turn2Type: 'landing', treadsLegA: 8, treadsLegB: 0, treadsLegC: 7, treadGoing: 218 },
+  Lland: { stairType: 'L', turn1Type: 'landing', treadsLegA: 6, treadsLegB: 7 },
+};
+const depthAt = (g, u) => {
+  const at = (curve) => {
+    const p = curveToPolyline(curve);
+    const i = Math.max(1, p.findIndex((q) => q.u >= u));
+    return p[i - 1].v + ((p[i].v - p[i - 1].v) * (u - p[i - 1].u)) / (p[i].u - p[i - 1].u || 1);
+  };
+  return at(g.upperCurve) - at(g.lowerCurve);
+};
+
+test('SPLINE: a board along a landing is no deeper than the SHARP one but for its rounded corners', () => {
+  for (const [name, patch] of Object.entries(LANDING_FLIGHTS)) {
+    const o = { ...patch, totalRise: 3150, stringerRadiusScope: 'BOTH' };
+    const sharp = flight({ ...o, stringerTransitionStyle: 'SHARP' });
+    const spline = flight({ ...o, stringerTransitionStyle: 'SPLINE' });
+    spline.geo.outer.forEach((g, i) => {
+      const s = sharp.geo.outer[i];
+      const ends = [g.upperCurve, g.lowerCurve].map((c) => curveToPolyline(c));
+      const u0 = Math.max(...ends.map((c) => c[0].u)) + 20;
+      const u1 = Math.min(...ends.map((c) => c.at(-1).u)) - 20;
+      let extra = 0;
+      let n = 0;
+      for (let u = u0; u <= u1; u += 20, n++) {
+        const d = depthAt(g, u) - depthAt(s, u);
+        assert.ok(d < 60, `${name} board ${i} u ${u}: ${d} mm deeper`);
+        extra += d;
+      }
+      assert.ok(extra / n < 12, `${name} board ${i}: ${extra / n} mm deeper on average`);
+      assert.ok(curveDistance(g.upperCurve, g.lowerCurve) >= spline.config.minimumStringerDepthMm - 0.5, `${name} board ${i}: minimum depth`);
+    });
+  }
+});
+
+test('SPLINE: the top edge stays above every tread, also with a small margin', () => {
+  for (const patch of Object.values(LANDING_FLIGHTS)) {
+    for (const stringerTopMarginMm of [10, 50]) {
+      const { geo } = flight({ ...patch, totalRise: 3150, stringerRadiusScope: 'BOTH', stringerTransitionStyle: 'SPLINE', stringerTopMarginMm });
+      for (const g of geo.outer) {
+        const top = curveToPolyline(g.upperCurve);
+        for (const h of g.housings.filter((x) => x.kind === 'tread')) {
+          for (const p of top.filter((q) => q.u >= h.uStart && q.u <= h.uEnd)) assert.ok(p.v > h.topV + 1, `margin ${stringerTopMarginMm}: ${p.v - h.topV} over the tread at u ${p.u}`);
+        }
+      }
+    }
+  }
+});

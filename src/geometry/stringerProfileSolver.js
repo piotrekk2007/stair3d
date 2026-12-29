@@ -35,6 +35,7 @@ import {
   turnSignAt,
   polylineToCurve,
   curveDistance,
+  pointToCurveDistance,
   splinePointsThrough,
   curveToPolyline,
   offsetCurve,
@@ -49,6 +50,11 @@ const CLAMP_REPORT_MM = 0.5;
 // A spline's minimum-depth safety push (see solveContour's SPLINE branch) converges in very few
 // steps for any realistically smooth curve; this is a generous cap, not a tuned/expected count.
 const SPLINE_DEPTH_CORRECTION_ITERATIONS = 6;
+// How far from a corner of the contour a spline may bend (mm): a longer edge — a straight flight, a landing's level
+// stretch — stays straight between these two places (user report 2026-12-29: a 1.7 m straight flight bowed by 118 mm).
+const SPLINE_CORNER_REACH_MM = 300;
+// The depth push acts this far to either side of the place that is too shallow, fading out smoothly.
+const SPLINE_PUSH_REACH_MM = 400;
 
 // Left turns (+1) round off a convex corner of the board below the lower contour; right turns
 // (-1) of the board above the upper contour. See the header.
@@ -421,6 +427,79 @@ function editKind(v) {
   return (v.override.dn || 0) >= 0 ? 'out' : 'any';
 }
 
+// The knots a spline is drawn through: the contour's own points plus, on every edge longer than two corner reaches,
+// helpers at SPLINE_CORNER_REACH_MM from each end — a Catmull-Rom piece whose four knots lie on one line IS that line.
+// `edited` (parallel to the points, followAutoAwayFromEdits) gets null for a helper.
+// With `autoDense` (a hand-edited contour) a helper on an edge neither end of which was edited lies on the AUTO curve.
+// `knots` = where the curve passes each point (easedCorners); the helpers stay on the edges between the points.
+function withStraightHelpers(points, edited = null, autoDense = null, knots = points) {
+  const outPoints = [];
+  const outEdited = [];
+  points.forEach((p, i) => {
+    outPoints.push(knots[i]);
+    outEdited.push(edited ? edited[i] : null);
+    const q = points[i + 1];
+    if (!q) return;
+    const length = Math.hypot(q.u - p.u, q.v - p.v);
+    if (length <= 2 * SPLINE_CORNER_REACH_MM + MIN_VERTEX_SPACING_MM) return;
+    // (a second one just past it: the stretch between the two pairs then has only knots of its own line around it)
+    const at = [SPLINE_CORNER_REACH_MM / length];
+    if (length > 3 * SPLINE_CORNER_REACH_MM) at.push((1.25 * SPLINE_CORNER_REACH_MM) / length);
+    for (const t of [...at, ...at.map((x) => 1 - x).reverse()]) {
+      const helper = { u: p.u + (q.u - p.u) * t, v: p.v + (q.v - p.v) * t };
+      outPoints.push(autoDense && !edited?.[i] && !edited?.[i + 1] ? { u: helper.u, v: valueAtU(autoDense, helper.u) } : helper);
+      outEdited.push(null);
+    }
+  });
+  return { points: outPoints, edited: outEdited };
+}
+
+// AUTO only: a corner at the end of a long straight edge is cut a little towards the inside of its angle — a spline drawn
+// exactly through it swells past both edges next to it (a hump on a landing's level top). By what the corner has to
+// spare: two contours D apart are D / cos(half the turn) apart across a corner, so both cut by the difference keep D.
+// `maxDownMm`: how far down a corner may go (the top edge keeps half its margin over the treads).
+function easedCorners(points, depthMm, maxDownMm = Infinity) {
+  const long = (a, b) => Math.hypot(b.u - a.u, b.v - a.v) > 2 * SPLINE_CORNER_REACH_MM + MIN_VERTEX_SPACING_MM;
+  return points.map((p, i) => {
+    const a = points[i - 1];
+    const b = points[i + 1];
+    if (!a || !b || !(long(a, p) || long(p, b))) return p;
+    const la = Math.hypot(a.u - p.u, a.v - p.v);
+    const lb = Math.hypot(b.u - p.u, b.v - p.v);
+    if (!(la > 0) || !(lb > 0)) return p;
+    // the bisector of the angle between the two edges: its length is 2·sin(half the turn)
+    const m = { u: (a.u - p.u) / la + (b.u - p.u) / lb, v: (a.v - p.v) / la + (b.v - p.v) / lb };
+    const sinHalf = Math.hypot(m.u, m.v) / 2;
+    if (sinHalf < 1e-6 || sinHalf > 0.9) return p;
+    const cut = Math.min(depthMm * (1 / Math.sqrt(1 - sinHalf * sinHalf) - 1), (Math.min(la, lb, SPLINE_CORNER_REACH_MM) * sinHalf) / 2, m.v < 0 ? maxDownMm : Infinity);
+    return { u: p.u + (m.u / (2 * sinHalf)) * cut, v: p.v + (m.v / (2 * sinHalf)) * cut };
+  });
+}
+
+// Moves a dense contour outwards only WHERE it is closer to `opposite` than the minimum depth: each shallow place pushes
+// its surroundings by its shortfall, fading to nothing over SPLINE_PUSH_REACH_MM (cos²). Returns the input when nothing
+// is short, or when the push would turn the contour back in u.
+function pushShallowPlaces(dense, opposite, minimumDepthMm, contour) {
+  const shortfall = dense.map((p) => Math.max(0, minimumDepthMm - pointToCurveDistance(p, opposite)));
+  if (!shortfall.some((d) => d > 0)) return dense;
+  const s = [0];
+  for (let i = 1; i < dense.length; i++) s.push(s[i - 1] + Math.hypot(dense[i].u - dense[i - 1].u, dense[i].v - dense[i - 1].v));
+  const sign = contour === PROFILE_CONTOURS.LOWER ? 1 : -1;
+  const pushed = dense.map((p, i) => {
+    let push = 0;
+    for (let j = 0; j < dense.length; j++) {
+      const x = Math.abs(s[i] - s[j]) / SPLINE_PUSH_REACH_MM;
+      if (shortfall[j] > 0 && x < 1) push = Math.max(push, shortfall[j] * Math.cos((x * Math.PI) / 2) ** 2);
+    }
+    if (push === 0) return p;
+    const a = dense[Math.max(0, i - 1)];
+    const b = dense[Math.min(dense.length - 1, i + 1)];
+    const length = Math.hypot(b.u - a.u, b.v - a.v) || 1;
+    return { u: p.u + (sign * push * (b.v - a.v)) / length, v: p.v - (sign * push * (b.u - a.u)) / length };
+  });
+  return pushed.every((p, i) => i === 0 || p.u >= pushed[i - 1].u) ? pushed : dense;
+}
+
 function solveContour({ vertices, contour, params, opposite, findings, autoDense = null }) {
   const points = vertices.map((v) => ({ u: v.u, v: v.v }));
 
@@ -436,10 +515,10 @@ function solveContour({ vertices, contour, params, opposite, findings, autoDense
   // cut inside the nominal control polygon exactly the way a fillet does, but with no per-corner
   // radius to reduce. In pure AUTO (no manual point on this contour), the fix is the same one
   // profileOffsetMm already uses globally (a positive offset "makes the board deeper everywhere"):
-  // measure the spline's actual local depth and, if it undershoots, push the WHOLE curve away from
-  // `opposite` along its own local normal (the exact same primitive `lowerNominal`/`upperNominal`
-  // were built with, `offsetPolylineByNormal`) by the shortfall, then re-measure — a couple of
-  // iterations converge well inside DEPTH_TOLERANCE_MM for any realistically smooth curve.
+  // measure the spline's actual local depth and, if it undershoots, push the curve THERE away from
+  // `opposite` by the shortfall (pushShallowPlaces), then re-measure. (Pushing the WHOLE curve, as before, made a
+  // board of three laps 170 mm deeper on both edges for one tight step between two landings — user report
+  // 2026-12-29.) Only what is then still missing — fractions of a mm between the samples — moves the whole curve.
   //
   // NEVER once the user has manually moved (or set a radius on) a point of THIS contour — a global
   // push moves EVERY point, not just the one being edited, which is exactly the opposite of what a
@@ -468,13 +547,15 @@ function solveContour({ vertices, contour, params, opposite, findings, autoDense
             return { u: v.u + v.normal.u * t, v: v.v + v.normal.v * t };
           })
         : points;
-    let dense = splinePointsThrough(pushedPoints);
+    const knots = withStraightHelpers(pushedPoints, vertices.map(editKind), hasManualPoint ? autoDense : null, hasManualPoint ? pushedPoints : easedCorners(pushedPoints, params.minimumDepthMm, contour === PROFILE_CONTOURS.UPPER ? params.topMarginMm / 2 : Infinity));
+    let dense = splinePointsThrough(knots.points);
     if (dense && hasManualPoint && autoDense) {
-      dense = followAutoAwayFromEdits(pushedPoints, vertices.map(editKind), dense, autoDense, contour);
+      dense = followAutoAwayFromEdits(knots.points, knots.edited, dense, autoDense, contour);
     }
     if (dense) {
       if (!hasManualPoint) {
         const pushDirection = contour === PROFILE_CONTOURS.LOWER ? 'down' : 'up';
+        for (let iter = 0; iter < SPLINE_DEPTH_CORRECTION_ITERATIONS; iter++) dense = pushShallowPlaces(dense, opposite, params.minimumDepthMm, contour);
         let curve = polylineToCurve(dense);
         for (let iter = 0; iter < SPLINE_DEPTH_CORRECTION_ITERATIONS; iter++) {
           const deficit = params.minimumDepthMm - curveDistance(curve, opposite);

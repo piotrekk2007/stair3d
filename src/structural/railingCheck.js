@@ -110,7 +110,8 @@ export function checkRailing(models) {
       const last = run.pieces[run.pieces.length - 1].end;
       if (!run.wallRail) {
         addPostLoad(run.startPostId, (q * L) / 2, first.z);
-        addPostLoad(run.endPostId, (q * L) / 2, last.z);
+        // (one ending under another flight's wanga is held by that wanga)
+        if (!run.endAtBoard) addPostLoad(run.endPostId, (q * L) / 2, last.z);
       }
 
       if (bendingUtil > 1) {

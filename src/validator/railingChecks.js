@@ -60,9 +60,10 @@ function widestOpening(run, section, config, postHalf) {
     }
     return null;
   };
+  const runIndex = section.runs.indexOf(run); // (another flight may run over the same plan line)
   const total = pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
   const onRun = section.balusters
-    .filter((b) => distanceToPolyline(b.position, pts) < ON_PATH_TOLERANCE_MM)
+    .filter((b) => (b.runIndex ?? runIndex) === runIndex && distanceToPolyline(b.position, pts) < ON_PATH_TOLERANCE_MM)
     .map((b) => arc(b.position))
     .filter((s) => s !== null)
     .sort((a, b) => a - b);
@@ -163,7 +164,7 @@ export function evaluateRailingChecks(railingModel, config, postModels = []) {
     section.runs.forEach((run) => {
       const first = run.pieces[0].start;
       const last = run.pieces[run.pieces.length - 1].end;
-      const postHalf = { start: sizeOf(run.startPostId, first) / 2, end: sizeOf(run.endPostId, last) / 2 };
+      const postHalf = { start: sizeOf(run.startPostId, first) / 2, end: run.endAtBoard ? 0 : sizeOf(run.endPostId, last) / 2 };
       widest = Math.max(widest, widestOpening(run, section, config, postHalf));
     });
     if (widest > legalOpening + 1e-6) {

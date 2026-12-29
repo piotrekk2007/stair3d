@@ -292,8 +292,9 @@ Docs: [STRINGER_CONSTRUCTION_MODEL.md](docs/architecture/STRINGER_CONSTRUCTION_M
   `stringerProfileSolver.js`): lines + true arcs; nominal control polygon offset along the local normal; local depth =
   exact curve distance. Params: `minimumStringerDepthMm` (350, a minimum), `stringerProfileOffsetMm`,
   `stringerTopMarginMm` (closed: measured from the tread TOP), `stringerCornerRadiusMm`, `stringerRadiusScope`,
-  `stringerTransitionStyle` SHARP | TANGENT_ARC | SPLINE (centripetal Catmull-Rom; AUTO depth push only without hand
-  edits), `stringerNotchRadiusMm`. AUTO guarantees the minimum depth and that a housed board reaches below every
+  `stringerTransitionStyle` SHARP | TANGENT_ARC | SPLINE (centripetal Catmull-Rom hugging the contour: helper knots keep
+  edges > 600 mm straight, their corners eased, the AUTO depth push only WHERE it is too shallow and only without hand
+  edits — user report 2026-12-29), `stringerNotchRadiusMm`. AUTO guarantees the minimum depth and that a housed board reaches below every
   tread's back corner (`throatBelowReference`, deepens + INFO). Steep end edges are capped (`MAX_END_EXTENSION_SLOPE`).
 - **Manual profile edits**: `manualStringerProfileOverrides` per side — vertex `(ds, dn, radius)` by stable anchor ids
   (`support:step-N`, closing `end:top` / `end:<segmentId>`, post anchors `post:<postId>@<segmentId>` moving only
@@ -333,7 +334,11 @@ Docs: [RAILING_MODEL.md](docs/architecture/RAILING_MODEL.md), [CANTILEVER_MODEL.
   (`config.railingEndOffsets`, `railingEndKey`, edited in the Inspektor's post view) → smoothing for a bent handrail.
   Balusters and glass read their height under the handrail's own line (`zOnPaths`). A post a handrail ends at reaches
   at least the handrail's top there (`postTopNeeds` → own posts in the solver, structural posts via `postSolver.js
-  raisePostsToHandrail`; nominal height, manual `topDeltaMm` on top). The renderer makes the model's cuts: a handrail
+  raisePostsToHandrail`; nominal height, manual `topDeltaMm` on top). Two flights over
+  one plan line (a U's inner wangi stacked or side by side): every lookup goes by the run / the LEVEL too (`wangaTopAt`,
+  `onLevel`, `offsetPoints` by index, balusters' `runIndex`); under a stacked wanga the lower handrail ENDS on its
+  underside (`boardAbove`, `runs[].endAtBoard`, cut kind 'board'), balusters / glass reach up to it (user report
+  2026-12-29). The renderer makes the model's cuts: a handrail
   piece's end PLUMB at a post (flush with its face), MITRED at a join with the next piece (the plane bisecting the two
   axes — `railingRenderer.js handrailPieceSolid`, user report 2026-10-26) or, at the section's first / last post,
   RUNNING INTO it on a mitre (user request 2026-11-23, as the concrete module: `railingPostJoint` none / start / both,

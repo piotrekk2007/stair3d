@@ -87,9 +87,10 @@ export function handrailPieceSolid(piece, handrail, prev = null, next = null) {
   up = unit3(up);
   const across = unit3(cross3(d, up));
   const dirOf = (p) => unit3(sub3(p.end, p.start));
-  // (a handrail running into a post, mitred — railingSolver.js handrailMitre: the solver's own plane)
-  const ns = piece.startCut?.kind === 'mitre' && piece.startCut.normal ? unit3(piece.startCut.normal) : cutNormal(d, prev ? dirOf(prev) : null);
-  const ne = piece.endCut?.kind === 'mitre' && piece.endCut.normal ? unit3(piece.endCut.normal) : cutNormal(d, next ? dirOf(next) : null);
+  // (a handrail running into a post, mitred, or ending under another flight's wanga — railingSolver.js handrailMitre /
+  // boardCut: the solver's own plane)
+  const ns = piece.startCut?.normal ? unit3(piece.startCut.normal) : cutNormal(d, prev ? dirOf(prev) : null);
+  const ne = piece.endCut?.normal ? unit3(piece.endCut.normal) : cutNormal(d, next ? dirOf(next) : null);
   // (the Socha balustrade's stepped profile — sochaStyle.js, user request 2026-11-24)
   const outline = handrail.shape === 'socha' ? sochaHandrailOutline(handrail.widthMm, handrail.heightMm, handrail.socha || {}) : profileOutline(handrail.shape, handrail.widthMm, handrail.heightMm);
   const offsets = outline.map((p) => add3(mul3(across, p.u), mul3(up, p.w)));
@@ -132,8 +133,8 @@ function joinedNeighbours(pieces, i) {
   const meets = (p, q) => p && Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) <= JOIN_MATCH_MM;
   const prevKind = piece.startCut?.kind;
   const nextKind = piece.endCut?.kind;
-  const prev = prevKind === 'post' || prevKind === 'mitre' ? null : pieces.find((p, k) => k !== i && meets(p.end, piece.start)) || null;
-  const next = nextKind === 'post' || nextKind === 'mitre' ? null : pieces.find((p, k) => k !== i && meets(p.start, piece.end)) || null;
+  const prev = prevKind === 'post' || prevKind === 'mitre' || prevKind === 'board' ? null : pieces.find((p, k) => k !== i && meets(p.end, piece.start)) || null;
+  const next = nextKind === 'post' || nextKind === 'mitre' || nextKind === 'board' ? null : pieces.find((p, k) => k !== i && meets(p.start, piece.end)) || null;
   return { prev, next };
 }
 

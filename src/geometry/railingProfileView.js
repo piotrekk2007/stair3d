@@ -83,7 +83,10 @@ export function buildRailingProfileView(models, which) {
     if (!post) return null;
     return { postId, u0: atStart ? -post.size : lengthMm, u1: atStart ? 0 : lengthMm + post.size, v0: post.elevation.bottom, v1: post.elevation.top };
   };
+  // (its own balusters only: another flight may run over the same plan line)
+  const runIndex = section.runs.indexOf(run);
   const balusters = section.balusters
+    .filter((b) => (b.runIndex ?? runIndex) === runIndex)
     .map((b) => ({ b, st: stationOf(final, finalCum, b.position) }))
     .filter(({ st }) => st.d < 60 && st.u > 0.5 && st.u < lengthMm - 0.5)
     .map(({ b, st }) => ({ u: st.u, v0: b.zBottom, v1: b.zTop }));
