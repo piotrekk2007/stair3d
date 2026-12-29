@@ -592,6 +592,10 @@ Docs: [OFFER_MODEL.md](docs/architecture/OFFER_MODEL.md).
   (`scene/measureTool.js`, viewport HUD „📏 Miarka”: two clicks snapped to a corner / edge of the face hit — the rule in
   `viewer/measure3d.js`, shared with the client's viewer — distance, height, horizontal) and plan (`plan2d/planMeasure.js`,
   plan mode „📏 Miarka”: snapped to the plan's points within 10 px, Δx / Δy); view tools only, never in config / project.
+- **The 180 cm scale figure** (user request 2026-12-29, both modules, docs in MEASURE_TOOLS.md): HUD „Skala” → „🧍 Postać
+  180 cm” + a click on a tread / landing / slab / the floor (`scene/personTool.js`, `personFigure.js`); dragged, turned,
+  removed; a view tool only (never in config / project / exports), but on the saved photos and the offer's frames — not on
+  the automatic offer picture and the AI frame.
 - Traceability `userData` on every mesh (`scene/traceability.js`, `elementInspector.js`); debug overlay
   (`debugOverlay.js`); selection highlight; standard views + ortho (`sceneSetup.js`); HUD layers.
 - Presentation state (NOT config, not in undo): `scene/appearance.js` colours + finish per element (oak photo texture

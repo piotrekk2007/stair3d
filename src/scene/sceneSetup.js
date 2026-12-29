@@ -17,6 +17,8 @@ const ORTHO_VIEW_HEIGHT_MM = 6000; // wysokość widocznego obszaru kamery ortog
 // Wyliczenie ustawienia kamery dla widoków standardowych. To czysta matematyka KAMERY (gdzie
 // stanąć i na co patrzeć), nie geometria schodów — dostaje gotowy środek i rozmiar bryły.
 // Układ świata: x = plan x, y = wysokość, z = -plan y (patrz geometry/geometryUtils.js planToWorld).
+export const SCALE_FIGURES = 'ScaleFigures'; // the group of the 180 cm figures (personTool.js)
+
 export function computeStandardView(view, center, radius) {
   const d = radius * 2.4;
   const dirs = {
@@ -186,6 +188,19 @@ export function createScene(container) {
     controls.update();
   }
 
+  // a render without the scale figures: the automatic offer picture is framed on the stair alone, and the AI's prompt
+  // asks for no people
+  function withoutFigures(render) {
+    const figures = scene.getObjectByName(SCALE_FIGURES);
+    if (!figures) return render();
+    figures.visible = false;
+    try {
+      return render();
+    } finally {
+      figures.visible = true;
+    }
+  }
+
   // center/radius: środek i promień otaczający bryły schodów, policzone przez wywołującego z
   // już-rozwiązanego modelu (planLayout.bounds + totalRise) — tu tylko ustawiamy kamerę.
   function frameView(view, center, radius) {
@@ -240,7 +255,7 @@ export function createScene(container) {
       const prevSize = renderer.getSize(new THREE.Vector2());
       renderer.setPixelRatio(1);
       renderer.setSize(width, height, false);
-      renderer.render(scene, cam);
+      withoutFigures(() => renderer.render(scene, cam));
       const out = document.createElement('canvas');
       out.width = width;
       out.height = height;
@@ -256,7 +271,8 @@ export function createScene(container) {
     // The picture for the AI render (app/aiRenderPanel.js, user request 2026-11-06): what the user's own camera sees,
     // the frame of ratio width / height CENTRED in the viewport (the frame drawn on screen — frameInViewport) — a
     // copy of the camera with that aspect; when the frame is taller than the viewport the vertical angle grows.
-    renderFrameImage({ width, height }) {
+    // `figures: false` = without the 180 cm figures (the AI frame).
+    renderFrameImage({ width, height, figures = true }) {
       const el = renderer.domElement;
       const vw = el.clientWidth || el.width;
       const vh = el.clientHeight || el.height;
@@ -276,7 +292,8 @@ export function createScene(container) {
       const prevSize = renderer.getSize(new THREE.Vector2());
       renderer.setPixelRatio(1);
       renderer.setSize(width, height, false);
-      renderer.render(scene, cam);
+      if (figures) renderer.render(scene, cam);
+      else withoutFigures(() => renderer.render(scene, cam));
       const out = document.createElement('canvas');
       out.width = width;
       out.height = height;

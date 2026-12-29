@@ -15,6 +15,7 @@ import { defaultAppearance, sanitizeAppearance, COLOR_PRESETS, FINISHES, FINISH_
 import { renderCladdingPlanSVG, claddingPlanBounds, claddingMeasureRefs } from '../claddingPlanRenderer.js';
 import { snapMeasurePoint } from '../../plan2d/planMeasure.js';
 import { createMeasureTool } from '../../scene/measureTool.js';
+import { createPersonTool } from '../../scene/personTool.js';
 import { claddingProjectToFile, parseCladdingProjectFile } from '../projectFile.js';
 import { claddingAsFloor } from '../floorStair.js';
 import { sNearest, RAILING_INFILLS, GLASS_TINTS, endPostOnFloorMm } from '../balustradeModel.js';
@@ -115,7 +116,7 @@ export function mountCladdingApp(rootEl, host = {}) {
         <div class="clad-plan"></div>
         <div class="clad-plan-modes"><button type="button" data-plan-mode="select" class="active" title="Wybór stopnia, krawędzie zabiegów">Wybór</button><button type="button" data-plan-mode="posts" title="Klik na linii balustrady = dodaj słup, klik na słupie = usuń, klik na przerywanym = przywróć">▮ Słupy</button><button type="button" data-plan-mode="opening" title="Przeciągnij narożnik otworu, klik na kwadracie = nowy narożnik, prawy klik = usuń narożnik, klik na krawędzi = balustrada antresoli tak / nie">▭ Otwór i antresola</button><button type="button" data-plan-mode="trim" title="Fajka (obróbka otworu / antresoli): klik na krawędzi otworu = fajka tak / nie">▬ Fajka</button><button type="button" data-plan-mode="walls" title="Klik na boku stopnia = ściana przy tym stopniu tak / nie, prawy klik = inny typ ściany">▥ Ściany</button><button type="button" data-plan-mode="measure" title="Dwa kliknięcia = wymiar (przyciąga do narożników betonu, stopni, ścian, otworu, słupów); prawy klik = usuń ostatni, Esc = przerwij">📏 Miarka</button></div>
         <details class="clad-3d-layers" hidden><summary>Warstwy</summary><div class="clad-3d-layer-list"></div></details>
-        <div class="clad-3d-tools" hidden><button type="button" data-measure3d="toggle" title="Dwa kliknięcia na modelu = wymiar: odległość, różnica wysokości, w poziomie (przyciąga do narożników i krawędzi)">📏 Miarka</button><button type="button" data-measure3d="clear" title="Usuń wszystkie wymiary">Wyczyść</button></div>
+        <div class="clad-3d-tools" hidden><button type="button" data-measure3d="toggle" title="Dwa kliknięcia na modelu = wymiar: odległość, różnica wysokości, w poziomie (przyciąga do narożników i krawędzi)">📏 Miarka</button><button type="button" data-measure3d="clear" title="Usuń wszystkie wymiary">Wyczyść</button><button type="button" data-person="toggle" title="Postać 180 cm dla pokazania skali: kliknij miejsce na stopniu, podeście, stropie albo podłodze. Postawioną postać można przeciągnąć myszą.">🧍 Postać 180 cm</button><button type="button" data-person="turn" title="Obróć ostatnio klikniętą postać o 45°" hidden>↻ Obróć</button><button type="button" data-person="remove" title="Usuń ostatnio klikniętą postać" hidden>Usuń postać</button></div>
         <div class="clad-3d" hidden></div>
         <div class="clad-present-bar">
           <button type="button" data-present="photo" title="Widok 3D w podwójnej rozdzielczości z logo — plik PNG">📷 Zapisz zdjęcie</button>
@@ -2076,6 +2077,7 @@ export function mountCladdingApp(rootEl, host = {}) {
   // --- 3D ------------------------------------------------------------------------------------------------------
   let sceneApi = null;
   let measure3d = null;
+  let personTool = null; // the 180 cm figures (the shared scene/personTool.js) — a view tool, part of the photos
   let root = null;
   let framed = false;
   function render3D() {
@@ -2085,11 +2087,24 @@ export function mountCladdingApp(rootEl, host = {}) {
       // the 3D tape measure (the shared scene/measureTool.js): on the stair as shown, a view tool only
       measure3d = createMeasureTool({ scene: sceneApi.scene, getCamera: () => sceneApi.getCamera(), domElement: sceneApi.renderer.domElement, getTargets: () => [root] });
       sceneApi.addFrameHook(() => measure3d.update());
+      personTool = createPersonTool({
+        scene: sceneApi.scene,
+        getCamera: () => sceneApi.getCamera(),
+        domElement: sceneApi.renderer.domElement,
+        getTargets: () => [root],
+        getGroundY: () => state.config.floorFinishBottomMm || 0,
+        isBlocked: () => measure3d.active,
+        onChange: ({ placing, count }) => {
+          tools3dEl.querySelector('[data-person="toggle"]').classList.toggle('active', placing);
+          for (const key of ['turn', 'remove']) tools3dEl.querySelector(`[data-person="${key}"]`).hidden = count === 0;
+        },
+      });
+      sceneApi.addFrameHook(() => personTool.update());
       let down = null;
       sceneApi.renderer.domElement.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }));
       sceneApi.renderer.domElement.addEventListener('click', (e) => {
         if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
-        measure3d.click(e);
+        if (!personTool.click(e)) measure3d.click(e);
       });
     }
     if (root) {
@@ -2103,6 +2118,7 @@ export function mountCladdingApp(rootEl, host = {}) {
     }
     sceneApi.scene.add(root);
     applyPresentation();
+    personTool.settle();
     const box = new THREE.Box3().setFromObject(root);
     sceneApi.fitShadowToBox(box);
     if (!framed) {
@@ -2280,10 +2296,22 @@ export function mountCladdingApp(rootEl, host = {}) {
   rootEl.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
   const tools3dEl = $('.clad-3d-tools');
   tools3dEl.addEventListener('click', (ev) => {
+    const person = ev.target.closest('[data-person]')?.dataset.person;
+    if (person && personTool) {
+      if (person === 'turn') personTool.turn();
+      else if (person === 'remove') personTool.remove();
+      else {
+        measure3d.setActive(false);
+        tools3dEl.querySelector('[data-measure3d="toggle"]').classList.remove('active');
+        personTool.setActive(!personTool.active);
+      }
+      return;
+    }
     const act = ev.target.closest('[data-measure3d]')?.dataset.measure3d;
     if (!measure3d || !act) return;
     if (act === 'clear') measure3d.clear();
     else {
+      if (personTool.active) personTool.setActive(false);
       measure3d.setActive(!measure3d.active);
       tools3dEl.querySelector('[data-measure3d="toggle"]').classList.toggle('active', measure3d.active);
     }
@@ -2415,6 +2443,10 @@ export function mountCladdingApp(rootEl, host = {}) {
     if (key === 'escape' && measureDraft) {
       measureDraft = null;
       renderPlan();
+      return;
+    }
+    if (key === 'escape' && personTool?.active) {
+      personTool.setActive(false);
       return;
     }
     if (key === 'escape' && measure3d?.active) {

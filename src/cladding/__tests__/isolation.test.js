@@ -52,6 +52,8 @@ const ALLOWED_SHARED = new Set([
   'plan2d/planMeasure.js',
   'scene/measureTool.js',
   'viewer/measure3d.js',
+  // the 180 cm figure showing the scale (user request 2026-12-29) — a view tool of both 3D views
+  'scene/personTool.js',
 ]);
 // (+ the client's viewer bundle — vite.config.js clientViewerRuntime, the self-supporting viewer read-only)
 const ALLOWED_PACKAGES = [/^three$/, /^three\/examples\//, /^lil-gui$/, /^virtual:client-viewer-runtime$/];

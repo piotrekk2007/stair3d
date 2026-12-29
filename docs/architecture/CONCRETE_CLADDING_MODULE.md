@@ -773,6 +773,9 @@ the face hit — `viewer/measure3d.js`, the client's viewer's rule): distance, h
 it off. The isolation list gains `plan2d/planMeasure.js`, `scene/measureTool.js`, `viewer/measure3d.js`. Tests:
 `__tests__/measure.test.js`.
 
+„🧍 Postać 180 cm” (user request 2026-12-29) beside the 3D „📏 Miarka” = the SHARED `scene/personTool.js` (a figure for
+the scale, its rules in [MEASURE_TOOLS.md](MEASURE_TOOLS.md)); on the isolation list.
+
 ## Export (user request 2026-11-04, as built 2026-11-05)
 
 Toolbar „⬇ DXF 1:1”, „⬇ DAE”, „⬇ OBJ” (files named after the project).

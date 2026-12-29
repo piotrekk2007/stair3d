@@ -68,6 +68,7 @@ import { lineHasWall, stairwellWallList } from './geometry/stairwell.js';
 import { applyFreeWallEdit } from './geometry/walls.js';
 import { applyWallEdit } from './geometry/stairwellWallEdits.js';
 import { createMeasureTool } from './scene/measureTool.js';
+import { createPersonTool } from './scene/personTool.js';
 import { snapMeasurePoint, planMeasureRefs } from './plan2d/planMeasure.js';
 import { floorDrivenFields } from './geometry/floors.js';
 import { buildPartList, partsForSelection } from './production/partCodes.js';
@@ -224,6 +225,19 @@ const sceneApi = createScene(viewport);
 // the 3D tape measure (scene/measureTool.js): a view tool — on the stair, the slab and the stairwell's walls as shown
 const measureTool = createMeasureTool({ scene: sceneApi.scene, getCamera: () => sceneApi.getCamera(), domElement: sceneApi.renderer.domElement, getTargets: () => [currentRoot, currentCeiling, currentWalls, currentReference] });
 sceneApi.addFrameHook(() => measureTool.update());
+// the 180 cm figures showing the scale (scene/personTool.js): a view tool too, but part of the photos
+const personTool = createPersonTool({
+  scene: sceneApi.scene,
+  getCamera: () => sceneApi.getCamera(),
+  domElement: sceneApi.renderer.domElement,
+  getTargets: () => [currentRoot, currentCeiling, currentReference],
+  isBlocked: () => measureTool.active,
+  onChange: (state) => {
+    viewportHudApi.syncPersons(state);
+    ws.setStatus({ selection: state.placing ? 'Postać 180 cm: kliknij miejsce na stopniu, podeście, stropie albo podłodze.' : '' });
+  },
+});
+sceneApi.addFrameHook(() => personTool.update());
 const { scene, renderer } = sceneApi;
 
 // ---------------------------------------------------------------------------------------------
@@ -287,6 +301,10 @@ window.addEventListener('keydown', (e) => {
   // W polach tekstowych (nazwa/notatki projektu) Ctrl+Z ma cofać tekst, nie model schodów.
   const tag = e.target?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.key === 'Escape' && personTool.active) {
+    personTool.setActive(false);
+    return;
+  }
   const isUndo = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z';
   const isRedo = ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z') || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y');
   if (isUndo) {
@@ -353,6 +371,7 @@ function rebuild() {
   if (wallsMesh) scene.add(wallsMesh);
   currentReference = built.referenceMesh;
   if (currentReference) scene.add(currentReference);
+  personTool.settle(); // the figures stand on the new stair
   currentHeadroom = buildHeadroomOverlay(built.headroom);
   if (currentHeadroom) scene.add(currentHeadroom);
 
@@ -623,11 +642,21 @@ const viewportHudApi = createViewportHud(ws.mainEl, {
   onLogoRemove: () => logo.remove(),
   onLogoSettings: (patch) => logo.update(patch),
   onMeasureToggle: () => {
+    if (personTool.active) personTool.setActive(false);
     measureTool.setActive(!measureTool.active);
     viewportHudApi.syncMeasure(measureTool.active);
     ws.setStatus({ selection: measureTool.active ? 'Miarka: kliknij pierwszy punkt na modelu, potem drugi (przyciąga do narożników i krawędzi). Wyłącz przyciskiem „📏 Miarka”.' : '' });
   },
   onMeasureClear: () => measureTool.clear(),
+  onPersonToggle: () => {
+    if (measureTool.active) {
+      measureTool.setActive(false);
+      viewportHudApi.syncMeasure(false);
+    }
+    personTool.setActive(!personTool.active);
+  },
+  onPersonTurn: () => personTool.turn(),
+  onPersonRemove: () => personTool.remove(),
 });
 // the wangi layers' names follow the stair type (an S: lewa / prawa)
 afterRebuild.push(() => viewportHudApi.syncSideNames(config));
@@ -1648,7 +1677,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 renderer.domElement.addEventListener('click', (event) => {
   if (pointerDownAt && Math.hypot(event.clientX - pointerDownAt.x, event.clientY - pointerDownAt.y) > 4) return;
   // the tape measure takes the click while it is on (also in the presentation mode)
-  if (measureTool.click(event)) return;
+  if (personTool.click(event) || measureTool.click(event)) return;
   if (!currentRoot || viewState.clientMode) return;
   const rect = renderer.domElement.getBoundingClientRect();
   pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;

@@ -140,7 +140,7 @@ export function createAiRenderPanel({ hostEl, viewportEl, getSceneApi, getFacts,
     const api = getSceneApi();
     if (!api?.renderFrameImage) return status('Widok 3D nie jest gotowy.', true);
     const promptText = promptEdited ? panel.querySelector('[data-ai-prompt]').value : prompt();
-    frameImg = api.renderFrameImage(FRAME_PX).toDataURL('image/jpeg', 0.9);
+    frameImg = api.renderFrameImage({ ...FRAME_PX, figures: false }).toDataURL('image/jpeg', 0.9);
     resultImg = null;
     busy = new AbortController();
     render();

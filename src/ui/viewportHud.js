@@ -45,7 +45,7 @@ const VIEWS = [
  * @param {() => void} [opts.onLogoRemove]
  * @param {(patch: {corner?: string, sizePct?: number}) => void} [opts.onLogoSettings]
  */
-export function createViewportHud(container, { layers, viewState, onLayerChange, onStandardView, onCameraMode, onCeilingChange, onWallsChange, onJointsChange, onHeadroomChange, onBackgroundChange, onSnapshot, onAiRender, onOfferFrames, onLogoFile, onLogoRemove, onLogoSettings, onMeasureToggle, onMeasureClear }) {
+export function createViewportHud(container, { layers, viewState, onLayerChange, onStandardView, onCameraMode, onCeilingChange, onWallsChange, onJointsChange, onHeadroomChange, onBackgroundChange, onSnapshot, onAiRender, onOfferFrames, onLogoFile, onLogoRemove, onLogoSettings, onMeasureToggle, onMeasureClear, onPersonToggle, onPersonTurn, onPersonRemove }) {
   const hud = document.createElement('div');
   hud.id = 'viewport-hud';
   hud.innerHTML = `
@@ -81,6 +81,14 @@ export function createViewportHud(container, { layers, viewState, onLayerChange,
       <div class="vh-buttons">
         <button type="button" data-measure title="Kliknij dwa punkty na modelu: odległość, różnica wysokości i odległość w poziomie (punkty przyciągają się do narożników i krawędzi)">📏 Miarka</button>
         <button type="button" data-measure-clear title="Usuń wszystkie pomiary">Wyczyść</button>
+      </div>
+    </div>
+    <div class="vh-group">
+      <div class="vh-title">Skala</div>
+      <div class="vh-buttons">
+        <button type="button" data-person title="Postać 180 cm dla pokazania skali: kliknij miejsce na stopniu, podeście, stropie albo podłodze. Postawioną postać można przeciągnąć myszą.">🧍 Postać 180 cm</button>
+        <button type="button" data-person-turn title="Obróć ostatnio klikniętą postać o 45°" hidden>↻ Obróć</button>
+        <button type="button" data-person-remove title="Usuń ostatnio klikniętą postać" hidden>Usuń</button>
       </div>
     </div>
     <div class="vh-group client-only">
@@ -132,6 +140,10 @@ export function createViewportHud(container, { layers, viewState, onLayerChange,
   hud.querySelector('[data-measure]').addEventListener('click', () => onMeasureToggle?.());
   hud.querySelector('[data-measure-clear]').addEventListener('click', () => onMeasureClear?.());
 
+  hud.querySelector('[data-person]').addEventListener('click', () => onPersonToggle?.());
+  hud.querySelector('[data-person-turn]').addEventListener('click', () => onPersonTurn?.());
+  hud.querySelector('[data-person-remove]').addEventListener('click', () => onPersonRemove?.());
+
   const fileInput = hud.querySelector('[data-logo-file]');
   hud.querySelector('[data-snapshot]').addEventListener('click', () => onSnapshot && onSnapshot());
   hud.querySelector('[data-ai-render]').addEventListener('click', () => onAiRender?.());
@@ -160,6 +172,11 @@ export function createViewportHud(container, { layers, viewState, onLayerChange,
     },
     syncMeasure(on) {
       hud.querySelector('[data-measure]').classList.toggle('active', on);
+    },
+    // the scale figures (scene/personTool.js): the button while placing, „Obróć” / „Usuń” once there is one
+    syncPersons({ placing, count }) {
+      hud.querySelector('[data-person]').classList.toggle('active', placing);
+      for (const key of ['turn', 'remove']) hud.querySelector(`[data-person-${key}]`).hidden = count === 0;
     },
     syncCeiling(visible) {
       hud.querySelector('[data-ceiling]').checked = visible;
