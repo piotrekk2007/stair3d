@@ -8,6 +8,7 @@
 // specifically for the items on the Validator's checklist that had no home yet: walkline
 // consistency, collisions, invalid points, reversed normals, and missing surfaces.
 
+import { isLandingGapU, landingFlightGap } from '../geometry/planLayout.js';
 import { pointsEqual, signedPolygonArea } from '../geometry/pathUtils.js';
 import { outwardNormalFromOutline } from '../geometry/nosingUtils.js';
 import { buildWalklineModel } from '../geometry/walklineModel.js';
@@ -48,6 +49,33 @@ export function checkWalklineMovedInTurn(config, planLayout) {
         { value: Math.round(turn.walklineOffsetMm), expected: config.walklineOffset, unit: 'mm' }
       );
     });
+}
+
+// --- Two corner posts in one place -----------------------------------------------------------
+
+// A U whose flights A and C stand closer than two posts need but too far apart for ONE post to hold both inner wangi
+// (planLayout.js: one post up to axis gap = post − board): the two corner posts run into each other. Both are kept —
+// reported, with the widths that close the flights up (user report 2026-12-29: a 10 mm gap nobody asked for).
+export function checkCornerPostsOverlap(config, planLayout) {
+  if (config.hasCornerPost === false || (config.stairConstruction && config.stairConstruction !== 'stringers')) return [];
+  const t = Number(config.stringerThickness) || 0;
+  const size = Number(config.postSize) || 0;
+  const half = (planLayout.turns || []).find((turn) => turn.halfTurn);
+  if (!half && !isLandingGapU(config)) return [];
+  const gap = half ? Number(half.innerGapMm) || 0 : landingFlightGap(config);
+  if ((planLayout.turns || []).some((turn) => turn.postSpots?.length === 1)) return [];
+  const overlap = size - (gap + t);
+  if (!(overlap > 0.5)) return [];
+  const how = half
+    ? 'zmień rozstaw osi wang A–C albo szerokość biegów'
+    : `poszerz biegi razem o ${Math.round(gap * 10) / 10} mm (wangi staną obok siebie na jednym słupie) albo włącz „U z podestami: wanga C nad wangą A”`;
+  return [
+    finding('WARNING', 'CORNER-POSTS-OVERLAP', 'post', 'post-corner-1', 'postSize', `Dwa słupy narożne nachodzą na siebie o ${Math.round(overlap)} mm — wangi biegów A i C są rozsunięte o ${Math.round(gap * 10) / 10} mm, za mało na dwa słupy ${Math.round(size)} mm. Żeby został jeden słup: ${how}; na dwa osobne słupy trzeba odstępu co najmniej ${Math.round(size - t)} mm.`, {
+      value: Math.round(gap * 10) / 10,
+      expected: `>= ${Math.round(size - t)}`,
+      unit: 'mm',
+    }),
+  ];
 }
 
 // --- Walkline consistency ------------------------------------------------------------------
@@ -275,8 +303,16 @@ export function checkMissingRiserSurfaces(treadModels, riserModels, config) {
 // — the reverse direction of checkBearingAttachment (which checks a bearing points at a real
 // tread; this checks every real tread has a bearing at all). A tread with no bearing on one
 // side would mean that side's stringer has a gap exactly where this tread needs support.
-export function checkMissingStringerSupport(treadModels, stringerModels) {
+//
+// A landing that meets a side only with its CORNER (planLayout's chain there has no length: a square landing at the
+// dusza) has nothing for a board to carry on that side — it stands on the corner post / the boards' joint (user report
+// 2026-12-29: reported as a gap, it blocked the takeoff of every such stair).
+export function checkMissingStringerSupport(treadModels, stringerModels, planLayout = null) {
   const diags = [];
+  const cornerOnly = (t, chainKey) => {
+    const chain = t.type === 'landing' ? planLayout?.treads?.[t.index]?.[chainKey] : null;
+    return !!chain && !chain.some((p) => Math.hypot(p.x - chain[0].x, p.y - chain[0].y) > 1e-6);
+  };
   for (const [label, model] of [['StringerOuter', stringerModels.outer], ['StringerInner', stringerModels.inner]]) {
     // a side that deliberately has no stringer (cantilever stair — cantileverModel.js) has no gap to report
     if (model?.absent) continue;
@@ -286,7 +322,7 @@ export function checkMissingStringerSupport(treadModels, stringerModels) {
     }
     for (const t of treadModels) {
       // (a tread on the concrete flight has no wanga under it by design — concreteStair.js)
-      if (!covered.has(t.index) && !t.onConcrete) {
+      if (!covered.has(t.index) && !t.onConcrete && !cornerOnly(t, label === 'StringerOuter' ? 'outerChain' : 'innerChain')) {
         diags.push(finding('ERROR', 'VALIDATOR-MISSING-SURFACE', 'stringer', t.stepId, 'bearing coverage', `${label}: brak wspornika (bearing) dla stopnia ${t.stepId} — wanga ma lukę dokładnie w miejscu tego stopnia.`, {}));
       }
     }
@@ -348,9 +384,10 @@ export function evaluateAdditionalChecks({ config, derived, planLayout, treadMod
     ...checkOutlineWindingConsistency(treadModels),
     ...checkRiserNormalOrientation(treadModels, riserModels),
     ...checkMissingRiserSurfaces(treadModels, riserModels, config),
-    ...checkMissingStringerSupport(treadModels, stringerModels),
+    ...checkMissingStringerSupport(treadModels, stringerModels, planLayout),
     ...checkManualOverridesApplied(treadModels),
     ...checkEdgeOverridesNotApplied(planLayout),
     ...checkWalklineMovedInTurn(config, planLayout),
+    ...checkCornerPostsOverlap(config, planLayout),
   ];
 }

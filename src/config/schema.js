@@ -63,6 +63,9 @@ export function createDefaultConfig() {
     // rectangle (A's width x B's width)
     stairWidthB: null,
     uFlightGapMm: 0,
+    // a U with landings and nothing between them (one big landing / two half landings, no tread in B): flight C's inner
+    // wanga straight above flight A's, on ONE post (the 180° winder zone's axis gap 0) — `uFlightGapMm` is not read then
+    uFlightsStacked: false,
 
     walklineOffset: 400, // mm, odsunięcie linii biegu od policzka wewnętrznego (duszy) — zgodnie z wymogiem 40-50cm
     // mm: ile z długości zabiegu (windersPerTurn * treadGoing, mierzonej NA LINII BIEGU) przypada przed środkiem

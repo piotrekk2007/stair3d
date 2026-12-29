@@ -1,4 +1,5 @@
-// Stacked inner wangi of a 180° winder zone (planLayout.js buildHalfTurnLocal) — a pure CHECK, decides no geometry.
+// Stacked inner wangi of a 180° winder zone (planLayout.js buildHalfTurnLocal) or of a U with landings whose flights
+// share a strip (config.uFlightsStacked) — a pure CHECK, decides no geometry.
 // With the axes of A's and C's inner wangi closer than a board's thickness (config.uAxisGapMm < stringerThickness;
 // 0 = the wanga of C straight above the wanga of A) the two boards share one strip of the plan, A low, C high. Near the
 // central post their AUTO profiles overlap in height (A's top edge climbs towards the post, C's bottom edge starts
@@ -32,10 +33,10 @@ function sliceAt(outline, u0) {
  * @returns {import('../diagnostics/diagnostic.js').Diagnostic[]}  one WARNING per overlapping pair (on the upper board)
  */
 export function checkStackedInnerStringers({ planLayout, stringerModels, stringerConstruction, config }) {
-  const turn = (planLayout?.turns || []).find((t) => t.halfTurn && t.postSpots?.length === 1);
+  const turn = (planLayout?.turns || []).find((t) => t.postSpots?.length === 1);
   const t = Number(config?.stringerThickness) || 0;
-  const d = Number(config?.uAxisGapMm) || 0;
-  if (!turn || !(t > 0) || !(d < t)) return [];
+  const d = turn ? (Number(turn.innerGapMm) || 0) + t : 0; // between the wangi's axes
+  if (!turn || !(t > 0) || !(d < t - 1e-6)) return [];
   const segments = stringerModels?.inner?.segments || [];
   const lower = segments.find((s) => s.endPost?.postId && segments.some((o) => o !== s && o.startPost?.postId === s.endPost.postId));
   const upper = lower && segments.find((s) => s !== lower && s.startPost?.postId === lower.endPost.postId);
@@ -89,7 +90,7 @@ export function checkStackedInnerStringers({ planLayout, stringerModels, stringe
       expected: '<= 0',
       unit: 'mm',
       message:
-        `Wangi ${lower.id} i ${upper.id} leżą jedna nad drugą (klatka zabiegowa 180°, rozstaw osi ${Math.round(d)} mm) i zachodzą na siebie do ` +
+        `Wangi ${lower.id} i ${upper.id} leżą jedna nad drugą (${turn.halfTurn ? 'klatka zabiegowa 180°' : 'U z podestami'}, rozstaw osi ${Math.round(d)} mm) i zachodzą na siebie do ` +
         `${Math.round(worst.overlap)} mm wysokości ${where}${onTop ? ' (licząc stopnie leżące na wandze nakładanej)' : ''}. Skoryguj w „Profil wangi”: obniż górną ` +
         `krawędź wangi ${lower.id} albo podnieś dolną krawędź wangi ${upper.id} przy słupie (punkty na licu słupa).`,
     }),

@@ -188,6 +188,15 @@ podpowiedzią: obniżyć górną krawędź A albo podnieść dolną krawędź C 
 Ogólne `JOINT-POST-POCKETS-OVERLAP` nie jest dla dwóch desek wchodzących w tę samą ścianę słupa zgłaszane (jego rada —
 płytszy wręg, grubszy słup — tu nie pomaga).
 
+**To samo w U z podestami** (zgłoszenie użytkownika 2026-12-29), gdy między podestami nie ma stopnia (duży podest albo
+B = 0): `uFlightsStacked` = wanga C nad wangą A na jednym słupie (`planLayout.js landingFlightGap` = − grubość wangi;
+przy sztywnym boku B szerokości A i C dopasowują się: A + C = B + wanga). Bez tej opcji, przy odstępie 0, wangi stoją
+obok siebie, a jeden słup pośrodku obu (`oneCentralPost`: odstęp ≤ 0 albo odstęp + 2 wangi ≤ słup; wcześniej słup stał
+na osi wangi C). Wspólna krawędź półpodestów nie jest cofana przy słupie (`landingSplitEdge`, `edgeOverrides.js`).
+Dwa słupy narożne wchodzące w siebie → WARNING `CORNER-POSTS-OVERLAP` (także w klatce 180°). Podest stykający się z duszą
+tylko narożnikiem nie jest już zgłaszany jako `VALIDATOR-MISSING-SURFACE` (blokowało to kosztorys).
+Testy: `geometry/__tests__/uLandingsOnePost.test.js`.
+
 Testy: `geometry/__tests__/halfTurnU.test.js`. Zakres: kiedy opcja działa, rozstaw osi, równe biegi na półokręgu,
 szerokość przy duszy, szerokość 0,4 m od duszy, słup środkowy i dwa słupy, odbicie dla skrętu w lewo, rozstaw równy
 grubości wangi, krótka deska duszy, dopasowanie do klatki, oferta, strzałka kierunku na planie. Skan 768 konfiguracji

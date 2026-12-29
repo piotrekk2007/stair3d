@@ -89,7 +89,11 @@ Docs: [WINDER_ARC_LAYOUT.md](docs/architecture/WINDER_ARC_LAYOUT.md).
   2026-11-02, 3 winders 900 × 1080 meeting a landing 1080 deep). A U with landings: and flights A and C apart `uFlightGapMm` (between their inner lines — on a big landing: landing = A + gap + C,
   its free edge between them an inner chain on the inner wanga, a corner post at each flight; with two half landings
   flight B makes up B × going of it, both half landings the rest equally along B — only across flight B's own width, an L shape when B is narrower than the landings (`notched`, user report 2026-12-14: not over the wall between the flights); `buildLandingLocal` widthIn / widthOut /
-  depthIn / depthOut; the pair-spacing constraint accepts either width or the landing's depth). Flight counts `treadsLegA/B/C` (A may be 0 for L/U: the flight starts with winders; at most `schema.js MAX_TREADS_PER_LEG` = 25 each — the sliders and the stairwell fit alike).
+  depthIn / depthOut; the pair-spacing constraint accepts either width or the landing's depth). With nothing between the
+  landings and the flights that close (`oneCentralPost`: gap ≤ 0 or gap + 2 boards ≤ post) ONE post stands midway between
+  the inner wangi (`turns[0].postSpots`); `uFlightsStacked` puts C's inner wanga above A's (`landingFlightGap` = − one
+  board, as the 180° zone's axis gap 0; `STRINGER-STACKED-OVERLAP` too); two corner posts running into each other →
+  WARNING `CORNER-POSTS-OVERLAP` (user report 2026-12-29). Flight counts `treadsLegA/B/C` (A may be 0 for L/U: the flight starts with winders; at most `schema.js MAX_TREADS_PER_LEG` = 25 each — the sliders and the stairwell fit alike).
 - **S** (user request 2026-10-23, docs [S_STAIR.md](docs/architecture/S_STAIR.md)): the second turn goes the other way
   (`buildMultiTurnLayout(…, { reverseSecond })`: built natively, mirrored locally, sides swapped) — the plan keeps ONE
   inner line (turn 1's dusza) and ONE outer line (turn 2's); turn 2 and its treads carry `duszaSide: 'outer'`. Read by
@@ -167,7 +171,7 @@ Docs: [WINDER_ARC_LAYOUT.md](docs/architecture/WINDER_ARC_LAYOUT.md).
   variant's problem; sorted, "Zastosuj" writes the patch. **Kept LIVE**: `buildStaircase` runs `solveFixedSides` on
   every change (memoised; `opts.allowInfeasible`) and `rebuild()` copies the going / counts (unless
   `stairwellManualCounts`) / axis gap / a landing U's flight gap (one big landing or two half landings with no tread in
-  B: `uFlightGapMm` = B − A − C, `stairwellFit.js landingUGapFor`, user report 2026-12-14) / width back as AUTO — the fixed sides stay pinned whatever the user edits. **Opening derived** (`openingMode: 'derived'`):
+  B: `uFlightGapMm` = B − A − C, never below 0 — flights wider than B are both narrowed; stacked: the two widths meet B; `stairwellFit.js landingUGapFor`, user report 2026-12-14) / width back as AUTO — the fixed sides stay pinned whatever the user edits. **Opening derived** (`openingMode: 'derived'`):
   `requiredOpeningRelative` = union of the headroom treads' bounding rectangles (frame axes, outward 0.1 mm, snapped
   to `frame.wallLines`); "⇩ Zapisz wyznaczony otwór jako zadany" / a hand edit freezes it.
 - **Stairwell fit** (`stairwellFit.js`): not in the panel — the per-variant going/count solver of the designer

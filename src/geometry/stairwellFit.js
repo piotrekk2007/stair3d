@@ -28,7 +28,7 @@
 // (RULES.md #8) — this file only searches over parameters. It is pure (no Three.js, no config mutation). The
 // winder count, stair width and everything else stay the user's; only treadGoing and treadsLegA/B/C change.
 
-import { buildPlanLayout } from './planLayout.js';
+import { buildPlanLayout, isLandingGapU } from './planLayout.js';
 import { deriveStairData, BLONDEL_RANGE_MM, MAX_TREADS_PER_LEG } from '../config/schema.js';
 import { createDiagnostic } from '../diagnostics/diagnostic.js';
 import { wellEnabled, wellFixedTargets, wellSideLetters, wellMainSide, stairwellMeasureLine, lineSides, exitExtraMm } from './stairwell.js';
@@ -361,17 +361,14 @@ function oneZoneAxisGapFor(config, targetB) {
 // A U with two LANDING turns whose side B nothing else can give: one big landing, or two half landings with no tread
 // between them (user report 2026-12-14: the client wanted no tread between the landings, a wall between the flights —
 // with it gone the flights closed up and the rigid B failed). B = width A + gap + width C (planLayout.js uFlightGapMm),
-// so given B the GAP meets it, exactly; null when it does not apply or would be negative (B under A + C: the width is
-// narrowed as before).
-const isLandingGapU = (config) =>
-  config.stairType === 'U' && config.turn1Type === 'landing' && config.turn2Type === 'landing' && (!!config.mergeLandings || !(Number(config.treadsLegB) > 0));
-
+// so given B the GAP meets it, exactly — 0 when A + C is wider than B: the width is narrowed then (user report
+// 2026-12-29: the last gap used to stay and the width was narrowed round it, so the flights could never be closed up).
+// null when it does not apply; with C's wanga above A's (`uFlightsStacked`) the WIDTHS meet B, not the gap.
 export function landingUGapFor(config, targetB) {
-  if (!isLandingGapU(config) || !(targetB > 0)) return null;
+  if (!isLandingGapU(config) || config.uFlightsStacked || !(targetB > 0)) return null;
   const wA = Number(config.stairWidth) || 0;
   const wC = Number(config.stairWidthC) > 0 ? Number(config.stairWidthC) : wA;
-  const gap = targetB - wA - wC;
-  return gap >= 0 ? Math.round(gap * 1000) / 1000 : null;
+  return Math.max(0, Math.round((targetB - wA - wC) * 1000) / 1000);
 }
 
 /**
@@ -447,9 +444,15 @@ export function solveFixedSides(config) {
   // a one-zone U whose fixed B is narrower than its two flights (axis gap < 0): both narrowed by the same amount (C
   // follows A when it has no width of its own)
   const { wC: givenC, ownC } = oneZoneWidths(config);
-  const excess = zone && B !== null ? given + givenC - t - B : 0;
-  const width = excess > 0 ? given - excess / 2 : given;
-  const widthC = excess > 0 && ownC ? givenC - excess / 2 : null;
+  // (landings with C's inner wanga above A's: the widths are what meets B — wider as well as narrower)
+  // (landings with the flights side by side: two flights wider than B are narrowed like the zone's)
+  const landingGap = isLandingGapU(config);
+  const stacked = landingGap && !!config.uFlightsStacked;
+  const excess = (zone || landingGap) && B !== null ? given + givenC - (zone || stacked ? t : 0) - B : 0;
+  const adjust = stacked ? Math.abs(excess) > 1e-9 : excess > 0;
+  const tidy = (v) => (landingGap ? Math.round(v * 1000) / 1000 : v); // (shown in the panel)
+  const width = adjust ? tidy(given - excess / 2) : given;
+  const widthC = adjust && ownC ? tidy(givenC - excess / 2) : null;
   const run = (w) =>
     solveStairwellFit(
       {
@@ -472,7 +475,7 @@ export function solveFixedSides(config) {
   // own split, `turnSplitOffsetsMm`) and — only when that is not enough — by narrowing the stair (never wider than
   // given). What still misses is the stairwell report's ERROR (stairwell.js STAIRWELL-SIDE-FIXED).
   if (values) {
-    let exact = exactRigidSides({ ...config, ...values }, plan, { maxWidth: given });
+    let exact = exactRigidSides({ ...config, ...values }, plan, { maxWidth: stacked ? width : given });
     // the counts were chosen with the winders where the user had them; when the rigid sides still miss, the counts next
     // to them (±1 on every rigid side's flight) are tried too — the shift / width may meet them there
     if (exact.worst > EXACT_SIDE_TOL_MM && !config.stairwellManualCounts) {
@@ -491,7 +494,7 @@ export function solveFixedSides(config) {
       for (const counts of combos) {
         if (Object.entries(counts).every(([f, n]) => n === values[f])) continue;
         const cfg = { ...config, ...values, ...counts };
-        const trial = exactRigidSides(cfg, plan, { maxWidth: given });
+        const trial = exactRigidSides(cfg, plan, { maxWidth: stacked ? width : given });
         const r = rank(cfg, trial);
         if (lexicographicallyLess(r, bestRank)) [exact, bestRank] = [{ ...trial, values: { ...counts, ...trial.values } }, r];
       }

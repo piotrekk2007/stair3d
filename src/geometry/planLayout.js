@@ -602,10 +602,13 @@ function buildTurnLocalProportional({ stairWidth, treadGoing, walklineOffset, wa
 // dusza side has a free edge between the incoming flight's inner corner and the exit flight's (an inner chain — the
 // inner wanga runs along it). An L / U uses depthIn on its first turn, depthOut on the second (the U's two halves
 // equally deep); a U's big landing is its two halves (planLayout.js buildMultiTurnLayout).
-function buildLandingLocal({ stairWidth, treadGoing, walklineOffset }, treadsIn, treadsOut, startIndex, { widthIn = stairWidth, widthOut = stairWidth, depthIn = widthOut, depthOut = widthIn } = {}) {
+function buildLandingLocal({ stairWidth, treadGoing, walklineOffset }, treadsIn, treadsOut, startIndex, { widthIn = stairWidth, widthOut = stairWidth, depthIn = widthOut, depthOut = widthIn, overlapIn = 0, overlapOut = 0 } = {}) {
+  // `overlapIn` / `overlapOut`: the landing shorter than its flight is wide — a U whose flights A and C share a strip of
+  // the plan (C's inner wanga above A's, `landingFlightGap` < 0)
   const W = widthIn;
-  const Y = Math.max(widthOut, depthIn);
-  const X = Math.max(widthIn, depthOut);
+  const Y = Math.max(widthOut, depthIn) - overlapIn;
+  const X = Math.max(widthIn, depthOut) - overlapOut;
+  const overlapping = overlapIn > 0 || overlapOut > 0;
   const Yc = treadsIn * treadGoing;
   const Ic = { x: W, y: Yc }; // the incoming flight's inner corner
   const exitInner = { x: X, y: Yc + Y - widthOut }; // where the exit flight's inner line begins
@@ -652,11 +655,13 @@ function buildLandingLocal({ stairWidth, treadGoing, walklineOffset }, treadsIn,
   // nie sięgają tam same). innerChain: for the square landing EMPTY — the entry-inner and exit-inner point are the
   // same point Ic (the post's corner, zero length); a deeper landing has its free dusza edge there (Ic → exitInner,
   // or Ic → nearInner).
-  const innerChain = dedupe([Ic, nearInner, exitInner]);
+  // (flights sharing a strip: the line only turns back inside the central post — no free edge, and the landing's outline
+  // ends at its own side, not at the flight's)
+  const innerChain = overlapping ? [] : dedupe([Ic, nearInner, exitInner]);
   treads.push({
     index: idx++,
     type: 'landing',
-    outline: dedupe([Ic, nearInner, exitInner, IcFront, Oc, rearOuterLanding]),
+    outline: overlapping ? [{ x: X, y: Yc }, IcFront, Oc, rearOuterLanding] : dedupe([Ic, nearInner, exitInner, IcFront, Oc, rearOuterLanding]),
     frontEdge: [Ic, rearOuterLanding],
     backEdge: [exitInner, IcFront],
     innerChain: innerChain.length > 1 ? innerChain : [],
@@ -721,6 +726,24 @@ function segmentCrossing(a1, a2, b1, b2) {
   if (!(t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9)) return null;
   return { x: a1.x + d1.x * t, y: a1.y + d1.y * t };
 }
+
+/**
+ * The distance between flight A's and C's inner lines a U with two landings asks for: `uFlightGapMm`, or minus one board
+ * with `uFlightsStacked` (C's inner wanga straight above A's) — only where no tread of B stands between the landings.
+ */
+export function landingFlightGap(config) {
+  if (isLandingGapU(config) && config.uFlightsStacked) return -(Number(config.stringerThickness) || 0);
+  return Math.max(0, Number(config.uFlightGapMm) || 0);
+}
+
+/** A U with two landings and nothing between them: one big landing, or two half landings with no tread in B. */
+export function isLandingGapU(config) {
+  return config.stairType === 'U' && config.turn1Type === 'landing' && config.turn2Type === 'landing' && (!!config.mergeLandings || !(Number(config.treadsLegB) > 0));
+}
+
+// One central post holds both inner boards (the rule of the 180° winder zone below): axis gap <= post − board; flights
+// touching or sharing a strip have one in any case.
+const oneCentralPost = (gap, config) => gap <= 1e-6 || gap + 2 * (Number(config.stringerThickness) || 0) <= (Number(config.postSize) || 0) + 1e-6;
 
 function halfTurnPostSpots(params, geo) {
   const t = params.stringerThickness || 0;
@@ -956,17 +979,23 @@ function buildMultiTurnLayout(config, numTurnsOverride, { reverseSecond = false 
   // flight B's own width (L: the exit flight; U: between the turns) — `stairWidthB`, null = the stair's width; a winder
   // turn into it is then a rectangle (user request 2026-11-02: 3 winders 900 x 1080 meeting a 1080-deep landing)
   const widthB = !reverseSecond && Number(config.stairWidthB) > 0 ? Number(config.stairWidthB) : stairWidth;
-  const flightGap = isBigLanding && Number(config.uFlightGapMm) > 0 ? Number(config.uFlightGapMm) : 0;
+  const gapAC = landingFlightGap(config);
+  // flights A and C so close that ONE post holds both inner wangi; nothing of flight B is left between them then — the
+  // two half landings meet along their whole depth
+  const closeFlights = !reverseSecond && numTurns === 2 && isLandingGapU(config) && oneCentralPost(gapAC, config);
+  const flightGap = isBigLanding ? Math.max(0, gapAC) : 0;
+  const overlapAC = Math.max(0, -gapAC);
   // two half landings (user request 2026-11-02): the same distance between A's and C's inner lines — flight B makes up
   // B × going of it, the rest lengthens both half landings equally along B (a smaller value changes nothing)
   const halfLandingsU = numTurns === 2 && !reverseSecond && !isBigLanding && turn1Type === 'landing' && turn2Type === 'landing';
-  const halfExtra = halfLandingsU && Number(config.uFlightGapMm) > 0 ? Math.max(0, Number(config.uFlightGapMm) - (Number(treadsLegB) || 0) * treadGoing) / 2 : 0;
+  const halfExtra = halfLandingsU ? Math.max(0, gapAC - (Number(treadsLegB) || 0) * treadGoing) / 2 : 0;
+  const meetWidth = closeFlights ? Math.max(widthB, landingDepth) : widthB;
   const landing1 = isBigLanding
-    ? { widthIn: stairWidth, widthOut: landingDepth, depthIn: landingDepth, depthOut: stairWidth + flightGap }
-    : { widthIn: stairWidth, widthOut: widthB, depthIn: landingDepth, depthOut: stairWidth + halfExtra };
+    ? { widthIn: stairWidth, widthOut: landingDepth, depthIn: landingDepth, depthOut: stairWidth + flightGap, overlapOut: overlapAC }
+    : { widthIn: stairWidth, widthOut: meetWidth, depthIn: landingDepth, depthOut: stairWidth + halfExtra, overlapOut: overlapAC / 2 };
   const landing2 = isBigLanding
     ? { widthIn: landingDepth, widthOut: widthC, depthIn: widthC, depthOut: landingDepth }
-    : { widthIn: widthB, widthOut: widthC, depthIn: widthC + halfExtra, depthOut: landingDepth };
+    : { widthIn: meetWidth, widthOut: widthC, depthIn: widthC + halfExtra, depthOut: landingDepth, overlapIn: overlapAC / 2 };
 
   // U with no middle flight laid out as ONE 180° winder zone (config.uSingleWinderZone — winderArc.js isHalfTurnU)
   const half = numTurns === 2 && isHalfTurnU(config)
@@ -1059,6 +1088,19 @@ function buildMultiTurnLayout(config, numTurnsOverride, { reverseSecond = false 
       ...(call2.turnInfo.method ? { method: call2.turnInfo.method } : {}),
       ...(call2.turnInfo.walklineOffsetMm !== undefined ? { walklineOffsetMm: call2.turnInfo.walklineOffsetMm } : {}),
     });
+    if (closeFlights) {
+      // ONE post midway between the two inner wangi (user report 2026-12-29: with the flights touching it stood on C's
+      // axis, half of A's wanga beside it), in line with the landings' front edge
+      const c1 = { x: stairWidth, y: treadsLegA * treadGoing };
+      const c2 = { x: stairWidth + gapAC, y: c1.y };
+      Object.assign(turns[0], { innerCorner: c1, innerGapMm: gapAC, postSpots: [{ at: { x: (c1.x + c2.x) / 2, y: c1.y }, anchors: [c1, c2] }] });
+      Object.assign(turns[1], { innerCorner: c2, postSpots: [] });
+      // the edge the two half landings share is no tread end in a wanga: its inner corner stays (edgeOverrides.js)
+      if (!isBigLanding) {
+        treads[treadsLegA] = { ...treads[treadsLegA], landingSplitEdge: 'back' };
+        treads[treadsLegA + 1] = { ...treads[treadsLegA + 1], landingSplitEdge: 'front' };
+      }
+    }
   }
 
   return finishLayout(config, { outerFullPath, innerFullPath, treads, turns, walkPath, walkPoints });

@@ -394,8 +394,9 @@ export function recessTreadToWangi(tread, depthMm) {
     const towardBack = tread.backEdge[1 - idx];
     if (chain.length < 2) {
       // no chain to measure from (a collapsed dusza point): the old rule, `depth` along the edge
-      front[idx] = shiftAlong(tread.frontEdge[idx], tread.frontEdge[1 - idx], depth);
-      back[idx] = shiftAlong(tread.backEdge[idx], tread.backEdge[1 - idx], depth);
+      // (not on the edge two half landings share over one central post — planLayout.js `landingSplitEdge`)
+      if (tread.landingSplitEdge !== 'front') front[idx] = shiftAlong(tread.frontEdge[idx], tread.frontEdge[1 - idx], depth);
+      if (tread.landingSplitEdge !== 'back') back[idx] = shiftAlong(tread.backEdge[idx], tread.backEdge[1 - idx], depth);
       continue;
     }
     front[idx] = recessCorner(tread.frontEdge[idx], tread.frontEdge[1 - idx], chain[0], chain[1], depth, towardFront);
@@ -456,11 +457,17 @@ export function applyHousingRecess(treads, config) {
     const original = { outline: [...tread.outline], frontEdge: [...tread.frontEdge], backEdge: [...tread.backEdge] };
     const before = signedArea(tread);
     const { front, back, interior } = recessTreadToWangi(tread, recessMm);
-    const map = [
+    const frontMap = [
       [original.frontEdge[0], front[0]],
       [original.frontEdge[1], front[1]],
+    ];
+    const backMap = [
       [original.backEdge[0], back[0]],
       [original.backEdge[1], back[1]],
+    ];
+    // (a half landing's corner on the post is one point of both edges: the shared edge's own corner is the outline's)
+    const map = [
+      ...(tread.landingSplitEdge === 'back' ? [...backMap, ...frontMap] : [...frontMap, ...backMap]),
       ...interior.map((m) => [m.from, m.to]),
     ];
     // Each outline point takes the first not-yet-used matching corner, in outline order: where the inner line turns
